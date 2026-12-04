@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Kiku PoC">
+<meta name="theme-color" content="#101114">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<title>Kiku proof of concept</title>
+<style>
+/* VOICE: a video app, calm and dark so the clip and the kanji carry the colour
+   IDEA: a hanko stamp: every kanji you know gets stamped
+   PICTURE: the YouTube player on top, the timed transcript below it
+   COLOUR and TYPE: ink #101114, paper #f4efe6, vermilion #ff5a36 accent; Hiragino / system
+   LAYOUT: fixed player, vertical snap feed of transcripts, control strip, bottom sheet */
+:root{--bg:#101114;--card:#181a1f;--ink:#f1efe9;--dim:#9a9ca3;--acc:#ff5a36;--known:#7bd389;--paper:#f4efe6;--sat:env(safe-area-inset-top);--sab:env(safe-area-inset-bottom)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 "Hiragino Sans","Hiragino Kaku Gothic ProN",system-ui,sans-serif;overflow:hidden;touch-action:manipulation}
+button{font:inherit;color:inherit;background:#23262d;border:0;border-radius:12px;min-height:44px;min-width:44px;padding:0 12px}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.on{background:var(--acc);color:#fff}
+#app{display:flex;flex-direction:column;height:100%;padding-top:var(--sat)}
+#top{display:flex;align-items:center;gap:8px;padding:6px 12px;font-size:13px;color:var(--dim)}
+#top b{color:var(--ink);font-size:15px}
+#top .sp{flex:1}
+#vid{position:relative;width:100%;aspect-ratio:16/9;background:#000;flex:none}
+#vid iframe,#yt{position:absolute;inset:0;width:100%;height:100%}
+#strip{display:flex;gap:6px;padding:8px 10px;overflow-x:auto;flex:none;scrollbar-width:none}
+#strip::-webkit-scrollbar{display:none}
+#strip button{flex:none;font-size:14px}
+#feed{flex:1;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain}
+.clip{height:100%;scroll-snap-align:start;scroll-snap-stop:always;display:flex;flex-direction:column;padding:4px 12px 0}
+.meta{display:flex;gap:8px;align-items:baseline;font-size:12px;color:var(--dim);padding:2px 2px 6px}
+.meta .t{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.new{color:var(--acc);font-weight:700;white-space:nowrap}
+.lines{flex:1;overflow-y:auto;touch-action:pan-y;padding-bottom:calc(16px + var(--sab))}
+.ln{display:flex;gap:10px;padding:10px 8px;border-radius:12px;font-size:21px;line-height:1.4;transition:background .15s}
+.ln .ts{font-size:11px;color:var(--dim);line-height:1;padding-top:20px;font-variant-numeric:tabular-nums;flex:none;width:30px}
+.ln.cur{background:#262932}
+.ln.cur .ts{color:var(--acc)}
+.ln .tx{flex:1}
+/* each word is a column: reading on top (empty if none), text below; words wrap as units */
+.tx{display:flex;flex-wrap:wrap;align-items:flex-end;row-gap:4px}
+.w{display:inline-flex;flex-direction:column;align-items:center;line-height:1.3}
+.r{font-size:10.5px;color:var(--dim);line-height:1.3;white-space:nowrap;min-height:1.3em;padding:0 1px}
+.hv .r{color:#ffb199;font-size:10px}
+.off .r{visibility:hidden}
+.k{border-bottom:2px solid var(--acc);cursor:pointer}
+.k.known{border-bottom-color:transparent;color:var(--known)}
+.hint{color:var(--dim);font-size:12px;text-align:center;padding:8px}
+#sheet{position:fixed;left:0;right:0;bottom:0;background:var(--paper);color:#1a1a1a;border-radius:20px 20px 0 0;padding:16px 18px calc(18px + var(--sab));transform:translateY(105%);transition:transform .25s ease;z-index:5;box-shadow:0 -10px 40px #0008}
+#sheet.open{transform:none}
+#sheet .row{display:flex;gap:16px;align-items:center}
+#sheet .big{font-size:72px;line-height:1;font-weight:600}
+#sheet .hvb{font-size:26px;font-weight:700;color:#c2391b}
+#sheet .sm{font-size:14px;color:#555}
+#sheet .mean{font-size:17px;margin:10px 0 14px}
+#sheet .acts{display:flex;gap:8px}
+#sheet .acts button{flex:1;background:#e6dfd2;color:#1a1a1a}
+#sheet .acts button.go{background:#1a1a1a;color:#fff}
+#start,#diag{position:fixed;inset:0;z-index:6;background:#101114f2;display:flex;flex-direction:column;justify-content:center;padding:24px;padding-top:calc(24px + var(--sat))}
+#start h1{font-size:34px;line-height:1.1;margin:0 0 10px}
+#start p{color:var(--dim);margin:0 0 22px;max-width:30em}
+#start button{background:var(--acc);color:#fff;font-size:18px;min-height:56px}
+#diag{display:none;justify-content:flex-start;overflow-y:auto}
+#diag.open{display:flex}
+#diag h2{margin:4px 0 12px;font-size:24px}
+.chk{display:grid;grid-template-columns:28px 1fr;gap:4px 8px;padding:10px 0;border-bottom:1px solid #2a2d34}
+.chk .s{font-size:18px}
+.chk .d{font-size:13px;color:var(--dim)}
+@media (prefers-reduced-motion:reduce){#sheet,.ln{transition:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top"><b>Kiku PoC</b><span id="kc">0 kanji known</span><span class="sp"></span><button id="dbtn" aria-label="Hurdle checks">Checks</button></div>
+  <div id="vid"><div id="yt"></div></div>
+  <div id="strip">
+    <button id="bPrev" aria-label="Previous line">◀ line</button>
+    <button id="bPlay" aria-label="Play or pause">▶︎</button>
+    <button id="bNext" aria-label="Next line">line ▶</button>
+    <button id="bLoop">Loop line</button>
+    <button id="bPause">Stop each line</button>
+    <button id="bHold">Hold: slow</button>
+    <button id="bSpeed">1×</button>
+    <button id="bRuby">Hán Việt</button>
+    <button id="bSort">Fewest new first</button>
+  </div>
+  <div id="feed"></div>
+</div>
+<div id="sheet" role="dialog" aria-label="Kanji"></div>
+<div id="start">
+  <h1>Swipe Japanese clips, stamp the kanji you know</h1>
+  <p>Real clips from YouTube, with the creators' own timed subtitles. Tap a line to jump to it. Tap an underlined kanji for its Hán Việt reading. Swipe up for the next clip, or swipe sideways on the text to move line by line.</p>
+  <button id="go">Tap to start with sound</button>
+</div>
+<div id="diag" role="dialog" aria-label="Hurdle checks"></div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+const KRE=/[一-鿿㐀-䶿]/;
+let D,clips=[],known=new Set(store.get('known',[])),player,ready=false,cur=0,line=0;
+let loop=false,stopEach=false,speed=1,ruby=store.get('ruby','hv'),pausedAt=-1,lastT=0,stallMs=0;
+const stat={blocked:0,seeks:[],stalls:0,loads:0,plays:0};
+const jlpt=n=>({4:'≈N5',3:'≈N4',2:'≈N3–N2',1:'≈N1'}[n]||'—');
+const fmt=s=>{s=Math.max(0,s);return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')};
+const newK=c=>{const u=new Set();c.lines.forEach(l=>[...l.text].forEach(ch=>{if(KRE.test(ch)&&!known.has(ch))u.add(ch)}));return u.size};
+
+const W=(r,b)=>`<span class="w"><span class="r">${esc(r)}</span><span>${b}</span></span>`;
+function tokHTML(tok){
+  const [t,r]=tok, chars=[...t];
+  if(ruby==='hv'||!r) return chars.map(ch=>KRE.test(ch)?W(ruby==='hv'?hv(ch):'',kspan(ch)):W('',esc(ch))).join('');
+  return W(r,chars.map(ch=>KRE.test(ch)?kspan(ch):esc(ch)).join(''));
+}
+const hv=ch=>((D.kanji[ch]||{}).hv||[''])[0].toLowerCase();
+const kspan=ch=>`<span class="k${known.has(ch)?' known':''}" data-k="${esc(ch)}">${esc(ch)}</span>`;
+function render(){
+  $('#feed').innerHTML=clips.map((c,i)=>`<section class="clip" data-i="${i}">
+    <div class="meta"><span class="t">${esc(c.channel)} · ${esc(c.title)}</span><span class="new">${newK(c)} new kanji</span></div>
+    <div class="lines ${ruby==='hv'?'hv':ruby==='off'?'off':''}">${c.lines.map((l,j)=>`<div class="ln" data-j="${j}"><span class="ts">${fmt(l.s-c.start)}</span><span class="tx">${l.t.map(tokHTML).join('')}</span></div>`).join('')}
+    <div class="hint">${i<clips.length-1?'Swipe up for the next clip':'End of the feed'}</div></div></section>`).join('');
+  const n=[...new Set(Object.keys(D.kanji))].filter(k=>known.has(k)).length;
+  $('#kc').textContent=`${n} / ${Object.keys(D.kanji).length} kanji known`;
+  $('#bRuby').textContent={hv:'Hán Việt',furi:'Furigana',off:'No readings'}[ruby];
+  watchFeed();
+}
+let io;
+function watchFeed(){
+  io&&io.disconnect();
+  io=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting&&e.intersectionRatio>.6){const i=+e.target.dataset.i;if(i!==cur){cur=i;line=0;loadClip(true)}}},{root:$('#feed'),threshold:[.6]});
+  document.querySelectorAll('.clip').forEach(s=>io.observe(s));
+}
+function loadClip(auto){
+  const c=clips[cur]; if(!ready||!c) return;
+  stat.loads++;
+  player.loadVideoById({videoId:c.vid,startSeconds:c.start,endSeconds:c.end+.5});
+  player.setPlaybackRate(speed);
+  highlight(0);
+}
+function seekLine(j,play=true){
+  const c=clips[cur]; j=Math.max(0,Math.min(c.lines.length-1,j)); line=j; pausedAt=-1;
+  const target=c.lines[j].s; player.seekTo(target,true); if(play) player.playVideo();
+  setTimeout(()=>{const t=player.getCurrentTime();stat.seeks.push(Math.abs(t-target));if(stat.seeks.length>20)stat.seeks.shift()},150);
+  highlight(j);
+}
+function highlight(j){
+  const sec=document.querySelector(`.clip[data-i="${cur}"]`); if(!sec) return;
+  sec.querySelectorAll('.ln').forEach(el=>el.classList.toggle('cur',+el.dataset.j===j));
+  const el=sec.querySelector(`.ln[data-j="${j}"]`); const box=sec.querySelector('.lines');
+  if(el&&box){const top=el.offsetTop-box.offsetTop-box.clientHeight/3;box.scrollTo({top,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}
+}
+function tick(){
+  if(!ready) return;
+  const c=clips[cur], st=player.getPlayerState?.(); const t=player.getCurrentTime?.()||0;
+  $('#bPlay').textContent=st===1?'❚❚':'▶︎';
+  if(st===1){ // freeze check: playing but time not moving
+    if(Math.abs(t-lastT)<.01){stallMs+=200;if(stallMs===3000)stat.stalls++}else stallMs=0;
+  } else stallMs=0;
+  lastT=t;
+  if(!c||st!==1) return;
+  const L=c.lines[line];
+  if(loop&&t>=L.e-.05){player.seekTo(L.s,true);return}
+  if(stopEach&&t>=L.e-.05&&pausedAt!==line){pausedAt=line;player.pauseVideo();return}
+  let j=c.lines.findIndex(l=>t>=l.s-.05&&t<l.e); if(j<0) j=c.lines.findIndex(l=>l.s>t)-1;
+  if(j>=0&&j!==line&&!loop){line=j;pausedAt=-1;highlight(j)}
+}
+setInterval(tick,200);
+
+function openSheet(ch){
+  const k=D.kanji[ch]||{}; const isK=known.has(ch);
+  $('#sheet').innerHTML=`<div class="row"><div class="big">${esc(ch)}</div><div>
+    <div class="hvb">${esc((k.hv||[]).join(', ').toLowerCase()||'—')}</div>
+    <div class="sm">On ${esc((k.on||[]).join('、')||'—')} · Kun ${esc((k.kun||[]).join('、')||'—')}</div>
+    <div class="sm">JLPT ${jlpt(k.jlpt)} · ${k.strokes||'?'} strokes</div></div></div>
+    <div class="mean">${esc((k.mean||[]).join(', '))}</div>
+    <div class="acts"><button id="sClose">Close</button><button class="go" id="sKnow">${isK?'Mark as new':'I know this ✓'}</button></div>`;
+  $('#sheet').classList.add('open');
+  $('#sClose').onclick=()=>$('#sheet').classList.remove('open');
+  $('#sKnow').onclick=()=>{isK?known.delete(ch):known.add(ch);store.set('known',[...known]);$('#sheet').classList.remove('open');const y=$('#feed').scrollTop;render();$('#feed').scrollTop=y;highlight(line)};
+}
+
+function diag(){
+  const avg=stat.seeks.length?(stat.seeks.reduce((a,b)=>a+b,0)/stat.seeks.length):null;
+  const pwa=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+  const hvN=Object.values(D.kanji).filter(k=>k.hv&&k.hv.length).length, kN=Object.keys(D.kanji).length;
+  const rows=[
+   [ready,'One YouTube player, clips swapped in place',`${stat.loads} clips loaded into the same player. Kiku uses the same official embed.`],
+   [stat.blocked===0?(stat.loads>1?true:null):false,'Sound keeps playing as you swipe',stat.blocked?`iOS blocked autoplay ${stat.blocked} time(s): a tap was needed.`:(stat.loads>1?'No autoplay blocks so far.':'Swipe to a second clip to test.')],
+   [avg==null?null:avg<.4,'Line jumps land on time',avg==null?'Tap a few lines to measure.':`Average miss ${avg.toFixed(2)} s over ${stat.seeks.length} jumps.`],
+   [true,'Timed transcripts without paying',`Creators' own Japanese subtitles, fetched with yt-dlp on the Mac. ${clips.reduce((a,c)=>a+c.lines.length,0)} lines in ${clips.length} clips.`],
+   [hvN===kN,'Hán Việt for every kanji',`${hvN} of ${kN} kanji in these clips, from KANJIDIC2 and Unicode Unihan.`],
+   [pwa?(stat.stalls===0):null,'Runs as a Home Screen app without freezing',pwa?(stat.stalls?`${stat.stalls} freeze(s) detected (iOS 26 bug).`:'Installed, no freezes detected yet. Close and reopen it to test the iOS 26 bug.'):'Not installed yet: Share → Add to Home Screen, then open it from there.'],
+  ];
+  $('#diag').innerHTML=`<h2>Hurdle checks</h2>${rows.map(([ok,t,d])=>`<div class="chk"><span class="s">${ok===true?'✅':ok===false?'⚠️':'⏳'}</span><b>${esc(t)}</b><span></span><span class="d">${esc(d)}</span></div>`).join('')}
+   <p class="d" style="color:var(--dim);font-size:13px">Clips play through YouTube's embedded player with its controls and branding kept, as YouTube's terms require.</p>
+   <button id="dClose" style="margin-top:8px">Close</button>`;
+  $('#diag').classList.add('open'); $('#dClose').onclick=()=>$('#diag').classList.remove('open');
+}
+
+// events
+$('#feed').addEventListener('click',e=>{
+  const k=e.target.closest('.k'); if(k){player.pauseVideo();openSheet(k.dataset.k);return}
+  const l=e.target.closest('.ln'); if(l){const i=+l.closest('.clip').dataset.i; if(i!==cur){cur=i;loadClip()} seekLine(+l.dataset.j)}
+});
+let sx=0,sy=0;
+$('#feed').addEventListener('pointerdown',e=>{sx=e.clientX;sy=e.clientY});
+$('#feed').addEventListener('pointerup',e=>{const dx=e.clientX-sx,dy=e.clientY-sy;if(Math.abs(dx)>50&&Math.abs(dx)>2*Math.abs(dy))seekLine(line+(dx<0?1:-1))});
+$('#bPrev').onclick=()=>seekLine(line-1);
+$('#bNext').onclick=()=>seekLine(line+1);
+$('#bPlay').onclick=()=>{const st=player.getPlayerState();if(st===1)player.pauseVideo();else{if(pausedAt===line&&stopEach)seekLine(line+1);else player.playVideo()}};
+$('#bLoop').onclick=e=>{loop=!loop;e.target.classList.toggle('on',loop)};
+$('#bPause').onclick=e=>{stopEach=!stopEach;pausedAt=-1;e.target.classList.toggle('on',stopEach)};
+$('#bSpeed').onclick=e=>{speed=speed===1?.75:speed===.75?.5:1;player.setPlaybackRate(speed);e.target.textContent=speed+'×'};
+const hold=$('#bHold');
+hold.addEventListener('pointerdown',()=>{player.setPlaybackRate(.5);hold.classList.add('on')});
+['pointerup','pointerleave','pointercancel'].forEach(ev=>hold.addEventListener(ev,()=>{if(hold.classList.contains('on')){player.setPlaybackRate(speed);hold.classList.remove('on')}}));
+hold.addEventListener('contextmenu',e=>e.preventDefault());
+$('#bRuby').onclick=()=>{ruby={hv:'furi',furi:'off',off:'hv'}[ruby];store.set('ruby',ruby);const y=$('#feed').scrollTop;render();$('#feed').scrollTop=y;highlight(line)};
+$('#bSort').onclick=()=>{const id=clips[cur].id;clips.sort((a,b)=>{const x=newK(a),y=newK(b);return (x===0)-(y===0)||x-y});render();cur=clips.findIndex(c=>c.id===id);$('#feed').scrollTop=0;cur=-1};
+$('#dbtn').onclick=diag;
+$('#go').onclick=()=>{$('#start').remove();if(ready){player.playVideo();stat.plays++}};
+
+// boot
+window.onYouTubeIframeAPIReady=()=>{
+  player=new YT.Player('yt',{width:'100%',height:'100%',videoId:clips[0].vid,
+    playerVars:{playsinline:1,start:Math.floor(clips[0].start),end:Math.ceil(clips[0].end),rel:0,iv_load_policy:3,cc_load_policy:0,origin:location.origin},
+    events:{onReady:()=>{ready=true;stat.loads=1;player.setPlaybackRate(speed);highlight(0)},onAutoplayBlocked:()=>{stat.blocked++},
+      onStateChange:e=>{if(e.data===0){/* clip ended */}}}});
+};
+fetch('data.json').then(r=>r.json()).then(d=>{D=d;clips=d.clips;render();const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';document.body.appendChild(s)});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>

@@ -6,92 +6,107 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Kiku PoC">
+<meta name="apple-mobile-web-app-title" content="Nghe">
 <meta name="theme-color" content="#101114">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon.png">
-<title>Kiku proof of concept</title>
+<title>Nghe</title>
 <style>
 /* VOICE: a video app, calm and dark so the clip and the words carry the colour
    IDEA: each clip is one card (video + its lines) that you flick away whole
    LAYOUT: one YouTube player in a fixed layer UNDER a snap-scrolling feed; each card has a
    transparent window where the player shows through, and the player layer follows that window.
-   Controls float on the video; a word sheet slides up from the bottom.
+   Lines are split into meaning-sized chunks: plain rectangles with thin light borders.
    COLOUR: Japanese in off-white, Vietnamese in amber (#f2c48d) so the two never look alike. */
-:root{--bg:#101114;--ink:#f1efe9;--dim:#8d9097;--acc:#ff5a36;--vi:#f2c48d;--known:#7bd389;--paper:#f4efe6;--sat:env(safe-area-inset-top);--sab:env(safe-area-inset-bottom);--barh:calc(48px + var(--sab));--sheeth:0px}
+:root{--bg:#101114;--ink:#f1efe9;--dim:#8d9097;--acc:#ff5a36;--vi:#f2c48d;--known:#7bd389;--paper:#f4efe6;--line:#ffffff24;--sat:env(safe-area-inset-top);--sab:env(safe-area-inset-bottom);--barh:calc(48px + var(--sab));--sheeth:0px}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 "Hiragino Sans","Hiragino Kaku Gothic ProN",system-ui,sans-serif;overflow:hidden;touch-action:manipulation}
-.lat,.vt,.xp,#toast{font-family:-apple-system,system-ui,"Segoe UI",Roboto,sans-serif}
+/* no long-press text selection unless turned on in Settings */
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body.selon .lines,body.selon #sheet .shb{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+input,textarea{-webkit-user-select:text;user-select:text}
+.lat,.vt,.xp,#toast,#set,#rev{font-family:-apple-system,system-ui,"Segoe UI",Roboto,sans-serif}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
-button:focus-visible{outline:2px solid var(--acc);outline-offset:-2px;border-radius:10px}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
 svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 svg .f{fill:currentColor;stroke:none}
 
 #pl{position:fixed;left:0;top:0;width:100%;aspect-ratio:16/9;overflow:hidden;z-index:1;background:#000;will-change:transform}
-/* the iframe is 3x taller than the window: YouTube's title bar and logo sit on the iframe's
-   edges, the 16:9 video sits in the middle third, so the crop hides YouTube's chrome */
+/* iframe 3x taller than its window: YouTube's title bar and logo fall outside the crop */
 #pl iframe,#yt{position:absolute;left:0;top:-100%;width:100%;height:300%;border:0}
 
 #feed{position:fixed;left:0;right:0;top:0;bottom:var(--barh);overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;z-index:2;scrollbar-width:none}
 #feed::-webkit-scrollbar{display:none}
 .clip{height:100%;scroll-snap-align:start;scroll-snap-stop:always;display:flex;flex-direction:column}
 .pad{height:var(--sat);flex:none;background:var(--bg)}
-.slot{position:relative;width:100%;aspect-ratio:16/9;flex:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-/* the thumbnail must never take touches: on iOS a long press on an <img> opens its preview */
-.slot .th{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;transition:opacity .25s;pointer-events:none;-webkit-touch-callout:none;-webkit-user-drag:none}
+.slot{position:relative;width:100%;aspect-ratio:16/9;flex:none}
+/* the thumbnail never takes touches: on iOS a long press on an <img> opens its preview */
+.slot .th{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;transition:opacity .25s;pointer-events:none;-webkit-user-drag:none}
 .clip.live .slot .th.gone{opacity:0}
 .spin{position:absolute;left:50%;top:50%;width:38px;height:38px;margin:-19px;border:3px solid #fff4;border-top-color:#fff;border-radius:50%;animation:sp .8s linear infinite;display:none;pointer-events:none}
 .clip.live.loading .spin{display:block}
 @keyframes sp{to{transform:rotate(360deg)}}
-.badge{position:absolute;right:8px;top:8px;background:#000a;color:#fff;font-size:13px;font-weight:700;border-radius:8px;padding:2px 8px;display:none;pointer-events:none}
+.badge{position:absolute;right:8px;top:8px;background:#000a;color:#fff;font-size:13px;font-weight:700;padding:2px 8px;display:none;pointer-events:none}
 .badge.on{display:block}
-/* controls on the video */
-.ov{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;background:linear-gradient(#0000 40%,#0009);opacity:0;pointer-events:none;transition:opacity .2s}
+.ov{position:absolute;inset:0;display:flex;flex-direction:column;background:linear-gradient(#0000 40%,#0009);opacity:0;pointer-events:none;transition:opacity .2s}
 .clip.live .ov.show{opacity:1;pointer-events:auto}
-.ov .mid{display:flex;justify-content:center;align-items:center;gap:28px;flex:1}
+.ov .mid{display:flex;justify-content:center;align-items:center;gap:28px;flex:1;pointer-events:none}
+.ov .mid button{pointer-events:auto}
 .ov .low{display:flex;justify-content:flex-end;gap:2px;padding:0 6px 2px}
 .ovb{color:#fff;filter:drop-shadow(0 1px 3px #000c)}
 .ov .big{width:64px;height:64px;border-radius:50%;background:#0006}
 .ov .big svg{width:32px;height:32px}
+/* paused: YouTube draws its own play button in the middle, so ours steps aside */
+.ov.paused .big{visibility:hidden}
 .ovb.on{color:var(--acc)}
 .ov .txt{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
 
-.lines{flex:1;overflow-y:auto;background:var(--bg);overscroll-behavior:contain;touch-action:pan-y;padding:6px 10px calc(24px + var(--sheeth)) 0}
-.ln{display:flex;align-items:flex-start;border-radius:12px;font-size:21px;line-height:1.4;transition:background .15s}
-.ln.cur{background:#22252d}
-.side{flex:none;width:40px;display:flex;flex-direction:column;align-items:center;padding-top:10px}
-.side button{min-height:34px;min-width:40px;color:#5c5f66}
-.side svg{width:19px;height:19px}
-.ln.cur .side button{color:var(--dim)}
-.ln.rev .tb,.ln.xo .xb{color:var(--vi)}
+.lines{flex:1;overflow-y:auto;background:var(--bg);overscroll-behavior:contain;touch-action:pan-y;padding:8px 10px calc(28px + var(--sheeth)) 6px}
+.sen{margin-bottom:18px}
+.ck{display:flex;align-items:flex-start;border:1px solid var(--line);margin-bottom:6px;font-size:21px;line-height:1.4;transition:background .15s}
+.ck.cur{background:#1d2027;border-color:#ffffff40}
+.side{flex:none;width:36px;display:flex;flex-direction:column;align-items:center;padding:3px 0}
+.side button{min-height:27px;min-width:36px;color:#5c5f66}
+.side svg{width:17px;height:17px}
+.ck.cur .side button{color:var(--dim)}
+.ck.rev .tb,.ck.xo .xb{color:var(--vi)}
 body.sub .tb{display:none}
-.body{flex:1;padding:6px 8px 8px 0}
+.body{flex:1;padding:4px 8px 6px 0;align-self:center}
 .ja{display:flex;flex-wrap:wrap;align-items:flex-end;row-gap:4px}
 .vt{display:none;color:var(--vi);font-size:17px;line-height:1.45;border-left:2px solid #f2c48d66;padding-left:9px;margin-top:2px}
-.ln.rev .ja{display:none}
-.ln.rev .vt{display:block}
+.ck.rev .ja{display:none}
+.ck.rev .vt{display:block}
 body.sub .vt{display:block;font-size:15px;margin-top:6px}
-body.sub .ln.rev .ja{display:flex}
-.xp{display:none;margin-top:8px;background:#1b1d23;border-radius:10px;padding:8px 10px;font-size:14px;line-height:1.5;color:#d4d6db}
-.xp b{color:var(--vi);font-weight:600;font-size:12px;display:block;margin-bottom:2px}
-.ln.xo .xp{display:block}
-/* each word is a group of columns: gloss or furigana on top (empty if none), text below */
-.wd{display:inline-flex;align-items:flex-end;border-radius:6px;cursor:pointer}
+body.sub .ck.rev .ja{display:flex}
+.xp{display:none;margin-top:8px;background:#1b1d23;padding:8px 10px;font-size:14px;line-height:1.5;color:#d4d6db}
+.xp>b{color:var(--vi);font-weight:600;font-size:12px;display:block;margin-bottom:2px}
+.ck.xo .xp{display:block}
+.chat .q{color:#fff;margin-top:8px}
+.chat .a{color:#d4d6db;margin-top:2px;white-space:pre-wrap}
+.chat .a.wait{color:var(--dim)}
+.ask{display:flex;gap:6px;margin-top:8px}
+.ask input{flex:1;background:#101114;border:1px solid var(--line);color:var(--ink);font:inherit;font-size:15px;padding:8px}
+.ask button{min-height:38px;min-width:38px;border:1px solid var(--line);font-size:13px;padding:0 8px;color:var(--vi)}
+.wd{display:inline-flex;align-items:flex-end;cursor:pointer}
 .wd.sel{background:#ff5a3633}
+.wd.now>.w>span:last-child{color:var(--vi)}
 .w{display:inline-flex;flex-direction:column;align-items:center;line-height:1.3}
 .r{font-size:10.5px;color:var(--dim);line-height:1.3;white-space:nowrap;min-height:1.3em;padding:0 2px}
 .mvi .r{color:var(--vi);font-family:-apple-system,system-ui,sans-serif}
 .off .r{display:none}
 .k{border-bottom:2px solid var(--acc)}
 .k.known{border-bottom-color:transparent;color:var(--known)}
+.wd.kw .k{border-bottom-color:transparent}
 .end{color:var(--dim);font-size:12px;text-align:center;padding:14px}
 
 #bar{position:fixed;left:0;right:0;bottom:0;height:var(--barh);padding-bottom:var(--sab);display:flex;justify-content:space-evenly;align-items:center;background:#0b0c0e;border-top:1px solid #1f2127;z-index:3}
-#bar button{color:#c9cbd1;min-width:56px}
+#bar button{color:#c9cbd1;min-width:50px;position:relative}
 #bar button.on{color:var(--vi)}
-#bar .glyph{font-size:14px;font-weight:700;border:1.5px solid currentColor;border-radius:6px;min-width:30px;height:26px;padding:0 4px;display:inline-flex;align-items:center;justify-content:center;line-height:1}
+#bar .glyph{font-size:14px;font-weight:700;border:1.5px solid currentColor;min-width:30px;height:26px;padding:0 4px;display:inline-flex;align-items:center;justify-content:center;line-height:1}
+#bar .cnt{position:absolute;top:4px;right:6px;background:var(--acc);color:#fff;font:700 10px/16px -apple-system,sans-serif;min-width:16px;height:16px;border-radius:8px;padding:0 4px}
+#bar .cnt:empty{display:none}
 
-#sheet{position:fixed;left:0;right:0;bottom:0;max-height:64%;display:flex;flex-direction:column;background:var(--paper);color:#1a1a1a;border-radius:20px 20px 0 0;transform:translateY(105%);transition:transform .25s ease;z-index:5;box-shadow:0 -10px 40px #0008}
+#sheet{position:fixed;left:0;right:0;bottom:0;max-height:66%;display:flex;flex-direction:column;background:var(--paper);color:#1a1a1a;border-radius:20px 20px 0 0;transform:translateY(105%);transition:transform .25s ease;z-index:5;box-shadow:0 -10px 40px #0008}
 #sheet.open{transform:none}
 #sheet.drag{transition:none}
 .grab{flex:none;padding:8px 18px 0;touch-action:none;cursor:grab}
@@ -100,104 +115,151 @@ body.sub .ln.rev .ja{display:flex}
 .hd{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .hd .wj{font-size:28px;font-weight:600;line-height:1.2}
 .hd .wr{font-size:15px;color:#666}
+.hd .wb{font-size:14px;color:#8a7f70}
 .hd button{min-height:40px;min-width:40px;color:#c2391b}
 .gl{font-size:19px;font-weight:600;margin:2px 0}
 .hvl{font-size:13px;color:#8a5a48;letter-spacing:.04em}
 .role{font-size:15px;line-height:1.5;margin:10px 0;color:#333}
-.role b{display:block;font-size:12px;color:#8a7f70;font-weight:600}
+.st{font-size:12px;color:#8a7f70;font-weight:600;margin:14px 0 4px;text-transform:uppercase;letter-spacing:.04em}
+.deckrow{display:flex;align-items:center;gap:8px;font-size:13px;color:#6b6358;margin:6px 0}
+.deckrow button{border:1.5px solid #c9c0b0;font-size:13px;min-height:34px;padding:0 10px;color:#333}
+.deckrow button.on{background:#1a1a1a;border-color:#1a1a1a;color:#fff}
 .kr{display:flex;gap:12px;align-items:center;border-top:1px solid #ded5c6;padding:10px 0}
 .kr .kc{font-size:46px;line-height:1;font-weight:600;min-width:52px;text-align:center}
 .kr .kh{font-size:18px;font-weight:700;color:#c2391b}
 .kr .km{font-size:15px}
 .sm{font-size:12.5px;color:#777}
-.kr .stamp{margin-left:auto;flex:none;border:1.5px solid #c9c0b0;border-radius:12px;padding:0 10px;font-size:13px;min-height:36px;color:#555}
+.kr .stamp{margin-left:auto;flex:none;border:1.5px solid #c9c0b0;padding:0 10px;font-size:13px;min-height:36px;color:#555}
 .kr .stamp.on{background:#1a1a1a;border-color:#1a1a1a;color:#fff}
-.sims{display:none;gap:8px;flex-wrap:wrap;margin:-2px 0 8px 64px}
-#sheet.showsim .sims{display:flex}
-.sims span{background:#e9e1d3;border-radius:10px;padding:4px 8px;font-size:13px;line-height:1.3}
+.sims{display:flex;gap:8px;flex-wrap:wrap;margin:-2px 0 8px 64px}
+.sims span{background:#e9e1d3;padding:4px 8px;font-size:13px;line-height:1.3}
 .sims span i{font-style:normal;font-size:22px;font-family:"Hiragino Sans",sans-serif;margin-right:4px;vertical-align:-3px}
-.acts{display:flex;gap:8px;margin:12px 0 4px}
-.acts button{flex:1;background:#e6dfd2;color:#1a1a1a;border-radius:12px;font-size:15px}
-.acts button.on{background:#1a1a1a;color:#fff}
-.exs{display:none}
-#sheet.showex .exs{display:block}
 .ex{border-top:1px solid #ded5c6;padding:8px 0;display:flex;gap:6px;align-items:flex-start}
 .ex .ej{font-size:17px}
 .ex .ek{font-size:12px;color:#888}
 .ex .ev{font-size:14px;color:#8a5a12}
 .ex button{min-height:36px;min-width:36px;color:#c2391b;flex:none}
+.exwait{font-size:13px;color:#8a7f70;padding:6px 0}
 
-#start,#diag{position:fixed;inset:0;z-index:6;background:#101114f2;display:flex;flex-direction:column;justify-content:center;padding:24px;padding-top:calc(24px + var(--sat))}
+.full{position:fixed;inset:0;z-index:6;background:#101114;display:none;flex-direction:column;padding:calc(12px + var(--sat)) 18px calc(18px + var(--sab));overflow-y:auto}
+.full.open{display:flex}
+.full h2{margin:4px 0 12px;font-size:22px}
+.full .x{position:absolute;right:8px;top:calc(4px + var(--sat));color:#c9cbd1}
+.full label{display:block;font-size:13px;color:var(--dim);margin:14px 0 4px}
+.full input[type=password],.full input[type=text]{width:100%;background:#181a1f;border:1px solid var(--line);color:var(--ink);font:inherit;padding:10px}
+.full .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.full .btn{border:1px solid var(--line);padding:0 14px;color:var(--ink)}
+.full .btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.full .note{font-size:13px;color:var(--dim);margin:6px 0}
+.sw{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #1f2127;padding:10px 0}
+.sw input{width:22px;height:22px}
+.chkr{display:grid;grid-template-columns:28px 1fr;gap:4px 8px;padding:10px 0;border-bottom:1px solid #2a2d34}
+.chkr .d{font-size:13px;color:var(--dim)}
+#rev .card{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:10px;padding:10px 0}
+#rev .front{font-size:44px;font-family:"Hiragino Sans",sans-serif;line-height:1.2}
+#rev .back{font-size:17px;line-height:1.5;color:#d4d6db;white-space:pre-wrap;display:none;max-width:30em}
+#rev.shown .back{display:block}
+#rev .grades{display:none;gap:6px}
+#rev.shown .grades{display:flex}
+#rev.shown .show{display:none}
+#rev .grades button{flex:1;flex-direction:column;border:1px solid var(--line);min-height:56px;font-size:15px;line-height:1.2}
+#rev .grades small{font-size:11px;color:var(--dim)}
+#rev .show{background:var(--acc);color:#fff;min-height:56px;font-size:17px}
+#rev .meta{font-size:13px;color:var(--dim)}
+
+#start{position:fixed;inset:0;z-index:7;background:#101114f2;display:flex;flex-direction:column;justify-content:center;padding:24px;padding-top:calc(24px + var(--sat))}
 #start h1{font-size:30px;line-height:1.15;margin:0 0 10px}
 #start p{color:var(--dim);margin:0 0 22px;max-width:30em}
-#start button{background:var(--acc);color:#fff;font-size:18px;min-height:56px;border-radius:14px}
-#diag{display:none;justify-content:flex-start;overflow-y:auto}
-#diag.open{display:flex}
-#diag h2{margin:4px 0 12px;font-size:24px}
-#diag button{background:#23262d;border-radius:12px;margin-top:8px}
-.chk{display:grid;grid-template-columns:28px 1fr;gap:4px 8px;padding:10px 0;border-bottom:1px solid #2a2d34}
-.chk .s{font-size:18px}
-.chk .d{font-size:13px;color:var(--dim)}
-#toast{position:fixed;left:50%;bottom:calc(var(--barh) + 12px);transform:translateX(-50%);background:#000c;color:#fff;font-size:14px;padding:8px 14px;border-radius:20px;z-index:4;display:none;white-space:nowrap}
+#start button{background:var(--acc);color:#fff;font-size:18px;min-height:56px}
+#toast{position:fixed;left:50%;bottom:calc(var(--barh) + 12px);transform:translateX(-50%);background:#000c;color:#fff;font-size:14px;padding:8px 14px;border-radius:20px;z-index:8;display:none;white-space:nowrap}
 #toast.on{display:block}
-/* iOS refused to start sound from our button: let the next tap reach YouTube's own player */
 body.needtap #feed{pointer-events:none}
 body.needtap .clip.live .slot .th{opacity:0}
-@media (prefers-reduced-motion:reduce){#sheet,.ln,.slot .th,.ov{transition:none}.spin{animation-duration:2s}}
+@media (prefers-reduced-motion:reduce){#sheet,.ck,.slot .th,.ov{transition:none}.spin{animation-duration:2s}}
 </style>
 </head>
 <body>
 <div id="pl"><div id="yt"></div></div>
 <div id="feed"></div>
-<nav id="bar" aria-label="Settings">
-  <button id="bRuby" aria-label="Above the words: Vietnamese meaning, furigana or nothing"><span class="glyph lat">Vi</span></button>
-  <button id="bSub" aria-label="Show the translation under every line" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M4 12h11"/><path d="M4 17h13" stroke="#f2c48d"/></svg></button>
-  <button id="bSort" aria-label="Fewest new kanji first" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M7 4v16"/><path d="M3 16l4 4 4-4"/><path d="M14 6h7M14 12h5M14 18h3"/></svg></button>
-  <button id="bDiag" aria-label="Hurdle checks"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg></button>
+<nav id="bar" aria-label="Thanh công cụ">
+  <button id="bRuby" aria-label="Chữ trên từ: nghĩa tiếng Việt, furigana hoặc không"><span class="glyph lat">Vi</span></button>
+  <button id="bSub" aria-label="Hiện bản dịch dưới mỗi cụm" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M4 12h11"/><path d="M4 17h13" stroke="#f2c48d"/></svg></button>
+  <button id="bSort" aria-label="Xếp đoạn có ít từ mới lên trước" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M7 4v16"/><path d="M3 16l4 4 4-4"/><path d="M14 6h7M14 12h5M14 18h3"/></svg></button>
+  <button id="bDeck" aria-label="Ôn bộ thẻ"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="14" height="14" rx="1"/><path d="M7 3h14v14"/></svg><span class="cnt lat"></span></button>
+  <button id="bReload" aria-label="Tải lại ứng dụng"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
+  <button id="bSet" aria-label="Cài đặt"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
 </nav>
 <div id="toast" role="status"></div>
-<div id="sheet" role="dialog" aria-label="Word"><div class="grab"><div class="pill"></div><div id="shHead"></div></div><div class="shb" id="shBody"></div></div>
+<div id="sheet" role="dialog" aria-label="Từ"><div class="grab"><div class="pill"></div><div id="shHead"></div></div><div class="shb" id="shBody"></div></div>
+<div id="set" class="full" role="dialog" aria-label="Cài đặt"></div>
+<div id="rev" class="full" role="dialog" aria-label="Ôn tập"></div>
 <div id="start">
-  <h1>Swipe Japanese clips, stamp the kanji you know</h1>
-  <p>Swipe the video up for the next clip. Tap the video for controls, hold it to slow down. Tap any word for its meaning; the buttons beside each line translate or explain it.</p>
-  <button id="go">Tap to start with sound</button>
+  <h1>Nghe: video tiếng Nhật thật, từng cụm một</h1>
+  <p>Vuốt video lên để sang đoạn khác. Chạm video để hiện nút điều khiển, giữ để chậm lại. Chạm một từ để xem nghĩa; từ đó tự vào bộ thẻ ôn tập trừ khi bạn đánh dấu đã biết.</p>
+  <button id="go">Bắt đầu (có tiếng)</button>
 </div>
-<div id="diag" role="dialog" aria-label="Hurdle checks"></div>
+<audio id="au" preload="none"></audio>
+<script src="vendor/ts-fsrs.umd.js" defer></script>
 <script>
 {
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){toast('Bộ nhớ đầy: '+e.name)}}};
 const KRE=/[一-鿿㐀-䶿]/, PUNCT=/^[\s、。！？!?「」『』（）()…・ー〜~,.\-]+$/;
-// Silent on localhost (agent test runs in the Mac's browser pane) so a clip never blasts out.
-// ?sound=1 turns sound back on locally; ?mute=1 silences any host, GitHub Pages included.
-const Q=new URLSearchParams(location.search);
-const QUIET=Q.has('mute')||(/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)&&!Q.has('sound'));
+// Muted only for the agent's own test runs (?mute=1). Opened normally, Nghe plays sound.
+const QUIET=new URLSearchParams(location.search).has('mute');
+const FLASH='~deepseek/deepseek-flash-latest', STRONG='openai/gpt-6.1-terra';
 const I={play:'<svg viewBox="0 0 24 24"><path class="f" d="M7 4l13 8-13 8z"/></svg>',pause:'<svg viewBox="0 0 24 24"><rect class="f" x="6" y="4" width="4" height="16" rx="1"/><rect class="f" x="14" y="4" width="4" height="16" rx="1"/></svg>',
   prev:'<svg viewBox="0 0 24 24"><path d="M6 5v14"/><path class="f" d="M19 5v14l-10-7z"/></svg>',next:'<svg viewBox="0 0 24 24"><path d="M18 5v14"/><path class="f" d="M5 5v14l10-7z"/></svg>',
   loop:'<svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>',
   stop:'<svg viewBox="0 0 24 24"><path d="M3 6h11M3 12h11M3 18h7"/><path d="M17 14v6M21 14v6"/></svg>',
   tr:'<svg viewBox="0 0 24 24"><path d="M5 8l6 6"/><path d="M4 14l6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="M22 22l-5-10-5 10"/><path d="M14 18h6"/></svg>',
-  ai:'<svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>',
+  ai:'<svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M10 9.5a2.2 2.2 0 1 1 3 2c-.6.3-1 .8-1 1.5"/><path class="f" d="M11.1 15.6h1.8v1.8h-1.8z"/></svg>',
   spk:'<svg viewBox="0 0 24 24"><path class="f" d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg>',
-  film:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path class="f" d="M10 9l5 3-5 3z"/></svg>'};
-let D,clips=[],known=new Set(store.get('known',[])),player,ready=false,cur=0,line=0,secs=[],rev=null,xo=null,started=false,loadedVid=null;
-let loop=false,stopEach=false,speed=1,ruby=store.get('ruby2','vi'),sub=store.get('sub',false),pausedAt=-1,lastT=0,stallMs=0,lastState=-1,userPaused=false,sayStop=-1;
+  film:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path class="f" d="M10 9l5 3-5 3z"/></svg>',
+  close:'<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>'};
+let D,clips=[],player,ready=false,cur=0,line=0,secs=[],rev=null,xo=null,started=false,loadedVid=null;
+let loop=false,stopEach=false,speed=1,ruby=store.get('ruby2','vi'),sub=store.get('sub',false),selOn=store.get('selon',false);
+let pausedAt=-1,lastT=0,stallMs=0,lastState=-1,userPaused=false,stopAt=-1,curCk=null,nowWd=null;
+const known=new Set(store.get('known',[])), knownW=new Set(store.get('knownW',[]));
 const stat={blocked:0,seeks:[],stalls:0,loads:0,startMs:[],t0:0,kicks:0};
 const feed=$('#feed'),pl=$('#pl'),sheet=$('#sheet');
 const jlpt=n=>({4:'≈N5',3:'≈N4',2:'≈N3–N2',1:'≈N1'}[n]||'—');
-const newK=c=>{const u=new Set();c.lines.forEach(l=>[...l.text].forEach(ch=>{if(KRE.test(ch)&&!known.has(ch))u.add(ch)}));return u.size};
 const toast=(t,ms=2000)=>{const el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(toast.t);if(ms)toast.t=setTimeout(()=>el.classList.remove('on'),ms)};
 const hira=s=>s.replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60));
 const wText=w=>w.p.map(p=>p[0]).join(''), wKana=w=>w.p.map(p=>p[1]||p[0]).join('');
-const wordAt=ref=>{const [i,j,n]=ref.split('.').map(Number);return {i,j,n,w:clips[i]?.lines[j]?.w[n]}};
+const isContent=w=>!PUNCT.test(wText(w))&&!!(w.g||KRE.test(wText(w)));
+const wordAt=ref=>{const [i,j,n]=ref.split('.').map(Number);return {i,j,n,w:clips[i]?.lines[j]?.w[n],l:clips[i]?.lines[j]}};
 const realKanji=()=>Object.keys(D.kanji).filter(k=>!D.kanji[k].x);
+const newWords=c=>{let n=0,m=0;c.lines.forEach(l=>l.w.forEach(w=>{if(isContent(w)){m++;if(!knownW.has(w.b))n++}}));return {n,m}};
 
-// ---------- speech: the iPhone's own Japanese voice, fed the kana reading
+// ---------- sound: pre-made audio files (Mac voice) first; the phone's own voice only as a fallback
+const au=$('#au'); au.muted=QUIET; // test runs stay silent; opened normally the speaker plays
+function playFile(fn){au.src='audio/'+fn;au.currentTime=0;return au.play()}
+function say(text,fn){
+  if(fn){playFile(fn).catch(()=>tts(text));return}
+  tts(text);
+}
 let jaVoice=null;
 function pickVoice(){const vs=speechSynthesis.getVoices().filter(v=>/^ja/i.test(v.lang));jaVoice=vs.find(v=>/premium|enhanced|siri/i.test(v.name))||vs.find(v=>/kyoko|o-ren|otoya|hattori/i.test(v.name))||vs[0]||null}
 if('speechSynthesis' in window){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}
-function say(text){if(!('speechSynthesis' in window)){toast('No speech on this device');return}speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='ja-JP';if(jaVoice)u.voice=jaVoice;u.rate=.9;speechSynthesis.speak(u)}
+function tts(text){ // iOS drops speak() issued right after cancel(): only cancel when busy, then wait
+  if(QUIET){toast('(tắt tiếng để thử) '+text);return}
+  if(!('speechSynthesis' in window)){toast('Máy không có giọng đọc');return}
+  const go=()=>{const u=new SpeechSynthesisUtterance(text);u.lang='ja-JP';if(jaVoice)u.voice=jaVoice;u.rate=.9;speechSynthesis.speak(u);speechSynthesis.resume()};
+  if(speechSynthesis.speaking||speechSynthesis.pending){speechSynthesis.cancel();setTimeout(go,250)}else go();
+}
+
+// ---------- live AI (DeepSeek Flash, your own OpenRouter key stored on this phone only)
+const key=()=>store.get('orkey','');
+async function ai(messages,model=FLASH,max=350){
+  if(!key()) throw new Error('nokey');
+  const r=await fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',headers:{'Authorization':'Bearer '+key(),'Content-Type':'application/json','X-Title':'Nghe'},
+    body:JSON.stringify({model,messages,max_tokens:max,temperature:.4,reasoning:{enabled:false}})});
+  if(!r.ok) throw new Error('HTTP '+r.status+' '+(await r.text()).slice(0,120));
+  const d=await r.json(); return (d.choices?.[0]?.message?.content||'').trim();
+}
+const NOKEY='Thêm khóa OpenRouter trong Cài đặt (⚙) để dùng AI trực tiếp. Lorem ipsum dolor sit amet: phần này sẽ hiện câu trả lời.';
 
 // ---------- rendering
 const C=(r,b)=>`<span class="w"><span class="r">${esc(r)}</span><span>${b}</span></span>`;
@@ -205,32 +267,39 @@ const kspan=ch=>`<span class="k${known.has(ch)?' known':''}" data-k="${esc(ch)}"
 const inner=t=>[...t].map(ch=>KRE.test(ch)?kspan(ch):esc(ch)).join('');
 function wordHTML(w,ref){
   const t=wText(w); let body;
-  if(ruby==='vi') body=C(w.g||(KRE.test(t)?w.vi:'')||'',inner(t));
+  if(ruby==='vi') body=C(w.g||'',inner(t));
   else if(ruby==='furi') body=w.p.map(([s,r])=>r?C(r,inner(s)):[...s].map(ch=>C('',inner(ch))).join('')).join('');
   else body=C('',inner(t));
-  return PUNCT.test(t)?body:`<span class="wd" data-w="${ref}">${body}</span>`;
+  return PUNCT.test(t)?body:`<span class="wd${knownW.has(w.b)?' kw':''}" data-w="${ref}">${body}</span>`;
 }
-const linesHTML=(c,i)=>c.lines.map((l,j)=>`<div class="ln" data-j="${j}"><div class="side"><button class="tb" aria-label="Dịch câu này">${I.tr}</button><button class="xb" aria-label="Giải thích câu này">${I.ai}</button></div>
-  <div class="body"><div class="ja">${l.w.map((w,n)=>wordHTML(w,`${i}.${j}.${n}`)).join('')}</div><div class="vt">${esc(l.vi||'—')}</div><div class="xp"><b>✦ Giải thích</b>${esc(l.x||'Chưa có giải thích.')}</div></div></div>`).join('')
+function linesHTML(c,i){
+  return c.lines.map((l,j)=>`<div class="sen" data-j="${j}">${(l.ch||[{a:0,b:l.w.length-1,vi:l.vi,x:'',s:l.s,e:l.e}]).map((ch,q)=>`<div class="ck" data-j="${j}" data-q="${q}">
+    <div class="side"><button class="tb" aria-label="Dịch cụm này">${I.tr}</button><button class="xb" aria-label="Giải thích cụm này">${I.ai}</button></div>
+    <div class="body"><div class="ja">${l.w.slice(ch.a,ch.b+1).map((w,k)=>wordHTML(w,`${i}.${j}.${ch.a+k}`)).join('')}</div><div class="vt">${esc(ch.vi||l.vi||'—')}</div>
+    <div class="xp"><b>Giải thích</b><div>${esc(ch.x||'Chưa có giải thích.')}</div><div class="chat"></div>
+      <div class="ask"><input type="text" placeholder="Hỏi thêm về cụm này…" enterkeyhint="send"><button class="send lat">Hỏi</button><button class="deep lat" title="Hỏi lại bằng model mạnh hơn">Nghĩ kỹ</button></div></div></div></div>`).join('')}</div>`).join('')
   +`<div class="end">${i<clips.length-1?'':'Hết'}</div>`;
+}
 const thumb=v=>`https://i.ytimg.com/vi/${v}/hq720.jpg`;
-const ovHTML=`<div class="ov"><div class="mid"><button class="ovb" data-a="prev" aria-label="Câu trước">${I.prev}</button><button class="ovb big" data-a="play" aria-label="Phát hoặc dừng">${I.play}</button><button class="ovb" data-a="next" aria-label="Câu sau">${I.next}</button></div>
-  <div class="low"><button class="ovb" data-a="loop" aria-label="Lặp câu này">${I.loop}</button><button class="ovb" data-a="stop" aria-label="Dừng sau mỗi câu">${I.stop}</button><button class="ovb" data-a="speed" aria-label="Tốc độ"><span class="txt">1×</span></button></div></div>`;
+const ovHTML=`<div class="ov"><div class="mid"><button class="ovb" data-a="prev" aria-label="Cụm trước">${I.prev}</button><button class="ovb big" data-a="play" aria-label="Phát hoặc dừng">${I.play}</button><button class="ovb" data-a="next" aria-label="Cụm sau">${I.next}</button></div>
+  <div class="low"><button class="ovb" data-a="loop" aria-label="Lặp cụm này">${I.loop}</button><button class="ovb" data-a="stop" aria-label="Dừng sau mỗi cụm">${I.stop}</button><button class="ovb" data-a="speed" aria-label="Tốc độ"><span class="txt">1×</span></button></div></div>`;
 const rubyCls=()=>({vi:'mvi',furi:'mfuri',off:'off'}[ruby]);
 function render(){
   feed.innerHTML=clips.map((c,i)=>`<section class="clip" data-i="${i}"><div class="pad"></div>
     <div class="slot"><img class="th" alt="" draggable="false" src="${thumb(c.vid)}" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${c.vid}/mqdefault.jpg'"><div class="spin"></div><span class="badge"></span>${ovHTML}</div>
     <div class="lines ${rubyCls()}">${linesHTML(c,i)}</div></section>`).join('');
-  secs=[...feed.querySelectorAll('.clip')]; rev=xo=null;
+  secs=[...feed.querySelectorAll('.clip')]; rev=xo=null; curCk=nowWd=null;
   syncBar();
 }
 function rerenderLines(){
   secs.forEach((s,i)=>{const box=s.querySelector('.lines'),y=box.scrollTop;box.className='lines '+rubyCls();box.innerHTML=linesHTML(clips[i],i);box.scrollTop=y});
-  rev=xo=null; highlight(line,false); syncBar();
+  rev=xo=null; curCk=nowWd=null; syncBar();
 }
 function syncBar(){
   $('#bRuby .glyph').textContent={vi:'Vi',furi:'あ',off:'–'}[ruby];
   document.body.classList.toggle('sub',sub); $('#bSub').classList.toggle('on',sub); $('#bSub').setAttribute('aria-pressed',sub);
+  document.body.classList.toggle('selon',selOn);
+  $('#bDeck .cnt').textContent=deckDue()||'';
 }
 function syncOv(){
   const s=secs[cur]; if(!s) return;
@@ -238,6 +307,7 @@ function syncOv(){
   s.querySelector('[data-a="stop"]').classList.toggle('on',stopEach);
   s.querySelector('[data-a="speed"] .txt').textContent=speed+'×';
   s.querySelector('[data-a="play"]').innerHTML=lastState===1?I.pause:I.play;
+  s.querySelector('.ov').classList.toggle('paused',lastState!==1&&lastState!==3);
 }
 let ovT;
 function showOv(on=true){
@@ -261,89 +331,111 @@ feed.addEventListener('scroll',()=>{requestAnimationFrame(place);clearTimeout(se
 feed.addEventListener('scrollend',e=>{if(e.target===feed)settle()});
 addEventListener('resize',()=>{feed.scrollTop=cur*feed.clientHeight;place()});
 
+// chunk list of the live clip, in play order
+const cks=()=>{const c=clips[cur];if(!c)return[];const out=[];c.lines.forEach((l,j)=>(l.ch||[{a:0,b:l.w.length-1,s:l.s,e:l.e}]).forEach((ch,q)=>out.push({j,q,s:ch.s,e:ch.e,ch,l})));return out};
+let order=[];
 function goClip(i){
   secs.forEach(s=>{s.classList.remove('live','loading');s.querySelector('.th').classList.remove('gone');s.querySelector('.ov').classList.remove('show')});
-  cur=i; line=0; pausedAt=-1; sayStop=-1; secs[i].classList.add('live'); closeSheet();
-  loadClip(); syncOv();
+  cur=i; line=0; pausedAt=-1; stopAt=-1; secs[i].classList.add('live'); closeSheet();
+  order=cks(); loadClip(); syncOv();
 }
 let kickT=[];
 function loadClip(){
   const c=clips[cur]; if(!ready||!c) return;
   stat.loads++; stat.t0=performance.now(); userPaused=false;
   secs[cur].classList.add('loading');
-  // same video as the last clip: a seek is much faster than loading the video again
-  if(loadedVid===c.vid){player.seekTo(c.start,true);player.playVideo()}
+  if(loadedVid===c.vid){player.seekTo(c.start,true);player.playVideo()} // same video: a seek is far faster than a reload
   else{player.loadVideoById({videoId:c.vid,startSeconds:c.start});loadedVid=c.vid}
   player.setPlaybackRate(speed);
   highlight(0);
-  // watchdog: iOS sometimes leaves a freshly loaded video unstarted; nudge it
-  kickT.forEach(clearTimeout);
+  kickT.forEach(clearTimeout); // iOS sometimes leaves a freshly loaded video unstarted
   kickT=[1500,4000].map(ms=>setTimeout(()=>{const st=player.getPlayerState();if(!userPaused&&(st===-1||st===5||st===2)){stat.kicks++;player.playVideo()}},ms));
 }
-function seekLine(j,play=true){
-  const c=clips[cur]; j=Math.max(0,Math.min(c.lines.length-1,j)); line=j; pausedAt=-1;
-  const target=c.lines[j].s; player.seekTo(target,true); if(play){userPaused=false;player.playVideo()}
+function seekCk(k,{play=true,only=false}={}){
+  if(!order.length) return; k=Math.max(0,Math.min(order.length-1,k)); line=k; pausedAt=-1;
+  const target=order[k].s; player.seekTo(Math.max(0,target-.08),true); if(play){userPaused=false;player.playVideo()}
+  stopAt=only?order[k].e:-1;
   setTimeout(()=>{const t=player.getCurrentTime();stat.seeks.push(Math.abs(t-target));if(stat.seeks.length>20)stat.seeks.shift()},150);
-  highlight(j);
+  highlight(k);
 }
-function highlight(j,scroll=true){
-  const s=secs[cur]; if(!s) return;
-  s.querySelectorAll('.ln').forEach(el=>el.classList.toggle('cur',+el.dataset.j===j));
-  const el=s.querySelector(`.ln[data-j="${j}"]`), box=s.querySelector('.lines');
-  if(scroll&&el&&box&&!sheet.classList.contains('open')) box.scrollTo({top:el.offsetTop-box.offsetTop-box.clientHeight/4,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
+function ckEl(k){const o=order[k];return o&&secs[cur]?.querySelector(`.ck[data-j="${o.j}"][data-q="${o.q}"]`)}
+function highlight(k,scroll=true){
+  const el=ckEl(k); if(curCk&&curCk!==el) curCk.classList.remove('cur'); curCk=el; if(!el) return; el.classList.add('cur');
+  const box=secs[cur].querySelector('.lines');
+  if(scroll&&!sheet.classList.contains('open')&&!document.activeElement?.matches('input')) box.scrollTo({top:el.offsetTop-box.offsetTop-box.clientHeight/4,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
+}
+function karaoke(t){ // light up the word being spoken
+  const o=order[line]; if(!o) return; const ws=o.l.w; let n=-1;
+  for(let a=o.ch.a;a<=o.ch.b;a++){const w=ws[a];if(w.s!=null&&t>=w.s-.05&&t<w.e+.05){n=a;break}}
+  const el=n>=0?secs[cur].querySelector(`.wd[data-w="${cur}.${o.j}.${n}"]`):null;
+  if(nowWd!==el){nowWd&&nowWd.classList.remove('now');nowWd=el;el&&el.classList.add('now')}
 }
 function togglePlay(){
   const st=player.getPlayerState();
   if(st===1){userPaused=true;player.pauseVideo()}
-  else if(pausedAt===line&&stopEach) seekLine(line+1);
+  else if(pausedAt===line&&stopEach) seekCk(line+1);
   else{userPaused=false;player.playVideo()}
 }
 function tick(){
   if(!ready) return;
   const c=clips[cur], st=player.getPlayerState?.(), t=player.getCurrentTime?.()||0;
-  if(st!==lastState){lastState=st;syncOv();const ov=secs[cur]?.querySelector('.ov');if(ov){if(st===2)ov.classList.add('show');else if(st===1&&ov.classList.contains('show'))showOv(true)}}
-  if(st===1){
-    if(Math.abs(t-lastT)<.01){stallMs+=200;if(stallMs===3000)stat.stalls++}else stallMs=0;
-  } else stallMs=0;
+  if(st!==lastState){lastState=st;syncOv();const ov=secs[cur]?.querySelector('.ov');if(ov&&st===2)ov.classList.add('show')}
+  if(st===1){if(Math.abs(t-lastT)<.01){stallMs+=100;if(stallMs===3000)stat.stalls++}else stallMs=0}else stallMs=0;
   lastT=t;
   if(!c||st!==1) return;
-  if(sayStop>=0){const L=c.lines[sayStop];if(L&&t>=L.e-.05){player.pauseVideo();userPaused=true;sayStop=-1;return}}
-  if(t>=c.end+.3){seekLine(0);return} // end of the clip: start it again
-  const L=c.lines[line];
-  if(loop&&t>=L.e-.05){player.seekTo(L.s,true);return}
-  if(stopEach&&t>=L.e-.05&&pausedAt!==line){pausedAt=line;userPaused=true;player.pauseVideo();return}
-  let j=c.lines.findIndex(l=>t>=l.s-.05&&t<l.e); if(j<0) j=c.lines.findIndex(l=>l.s>t)-1;
-  if(j>=0&&j!==line&&!loop){line=j;pausedAt=-1;highlight(j)}
+  if(stopAt>=0&&t>=stopAt){player.pauseVideo();userPaused=true;stopAt=-1;return}
+  if(t>=c.end+.35){seekCk(0);return} // end of the clip: start it again
+  const L=order[line];
+  if(L&&loop&&t>=L.e){player.seekTo(L.s,true);return}
+  if(L&&stopEach&&t>=L.e&&pausedAt!==line){pausedAt=line;userPaused=true;player.pauseVideo();return}
+  let k=order.findIndex(o=>t>=o.s-.05&&t<o.e); if(k<0) k=order.findIndex(o=>o.s>t)-1;
+  if(k>=0&&k!==line&&!loop){line=k;pausedAt=-1;highlight(k)}
+  karaoke(t);
 }
 setInterval(tick,100);
+
+// ---------- deck (your Anki deck moved in, plus words you tap), scheduled with FSRS
+let deck=store.get('deck',[]);
+const saveDeck=()=>{store.set('deck',deck);syncBar()};
+const now=()=>new Date();
+const deckDue=()=>{const t=Date.now();return deck.filter(c=>!c.sus&&new Date(c.f.due).getTime()<=t).length};
+function newFsrsCard(){return window.FSRS?FSRS.createEmptyCard(now()):{due:now(),stability:0,difficulty:0,elapsed_days:0,scheduled_days:0,reps:0,lapses:0,state:0}}
+function addWordCard(w,l){
+  if(!w||knownW.has(w.b)) return false;
+  const id='w:'+w.b; if(deck.some(c=>c.id===id)) return false;
+  const kana=hira(wKana(w));
+  deck.push({id,src:'nghe',front:w.b,back:[kana!==w.b?kana:'',w.g||'',w.hv?.length?'Hán Việt: '+w.hv.join(' ').toUpperCase():'','',l.text,l.vi||''].filter((x,i)=>x||i===3).join('\n').trim(),au:w.au,f:newFsrsCard(),added:Date.now()});
+  saveDeck(); return true;
+}
+function removeWordCard(b){const n=deck.length;deck=deck.filter(c=>c.id!=='w:'+b);if(deck.length!==n)saveDeck()}
 
 // ---------- word sheet
 let selEl=null;
 function openSheet(ref,focusK){
-  const {w,i,j}=wordAt(ref); if(!w) return;
+  const {w,l,i,j,n}=wordAt(ref); if(!w) return;
   const t=wText(w), kana=hira(wKana(w)), ks=[...new Set([...t].filter(ch=>KRE.test(ch)))];
   if(focusK) ks.sort((a,b)=>(b===focusK)-(a===focusK));
-  const gloss=w.g||w.vi||'', ex=D.ex?.[w.b]||D.ex?.[t]||[];
-  $('#shHead').innerHTML=`<div class="hd"><span class="wj">${esc(t)}</span>${kana!==t?`<span class="wr">${esc(kana)}</span>`:''}
-    <button id="sSay" aria-label="Nghe từ này">${I.spk}</button><button id="sLine" aria-label="Nghe câu này trong video">${I.film}</button></div>`;
-  $('#shBody').innerHTML=`${gloss?`<div class="gl lat">${esc(gloss)}</div>`:''}
+  const added=isContent(w)&&addWordCard(w,l), inDeck=deck.some(c=>c.id==='w:'+w.b), kw=knownW.has(w.b);
+  $('#shHead').innerHTML=`<div class="hd"><span class="wj">${esc(t)}</span>${kana!==t?`<span class="wr">${esc(kana)}</span>`:''}${w.b&&w.b!==t?`<span class="wb">→ ${esc(w.b)}</span>`:''}
+    <button id="sSay" aria-label="Nghe từ này">${I.spk}</button><button id="sLine" aria-label="Nghe cụm này trong video">${I.film}</button></div>`;
+  const ex=D.ex?.[w.b]||[];
+  $('#shBody').innerHTML=`${w.g?`<div class="gl lat">${esc(w.g)}</div>`:''}
     ${w.hv?.length?`<div class="hvl lat">Hán Việt: ${esc(w.hv.join(' ').toUpperCase())}</div>`:''}
-    ${w.x?`<div class="role lat"><b>Trong câu này</b>${esc(w.x)}</div>`:''}
+    ${w.x?`<div class="role lat">${esc(w.x)}</div>`:''}
+    ${isContent(w)?`<div class="deckrow lat"><span>${kw?'Bạn đã biết từ này.':inDeck?(added?'Đã thêm vào bộ thẻ ôn tập.':'Đang có trong bộ thẻ ôn tập.'):''}</span><button id="sKnowW" class="${kw?'on':''}">${kw?'Đã biết ✓':'Đã biết từ này'}</button></div>`:''}
     ${ks.map(ch=>{const k=D.kanji[ch]||{},sims=(k.sim||[]).map(s=>[s,D.kanji[s]||{}]);return `<div class="kr"><div class="kc">${esc(ch)}</div><div>
         <div class="kh lat">${esc((k.hv||[])[0]||'—')}</div><div class="km lat">${esc(k.vi||'')}</div>
-        <div class="sm lat">On ${esc((k.on||[]).join('、')||'—')} · Kun ${esc((k.kun||[]).join('、')||'—')}</div>
-        <div class="sm lat">JLPT ${jlpt(k.jlpt)} · ${k.strokes||'?'} nét</div></div>
+        <div class="sm lat">On ${esc((k.on||[]).join('、')||'—')} · Kun ${esc((k.kun||[]).join('、')||'—')} · JLPT ${jlpt(k.jlpt)} · ${k.strokes||'?'} nét</div></div>
         <button class="stamp lat${known.has(ch)?' on':''}" data-stamp="${esc(ch)}">${known.has(ch)?'Đã biết ✓':'Đã biết?'}</button></div>
         ${sims.length?`<div class="sims lat">${sims.map(([s,v])=>`<span><i>${esc(s)}</i>${esc((v.hv||[])[0]||'')}${v.vi?' · '+esc(v.vi):''}</span>`).join('')}</div>`:''}`}).join('')}
-    ${ks.length?`<div class="acts lat">${ex.length?'<button id="sEx">Ví dụ</button>':''}${ks.some(ch=>(D.kanji[ch]?.sim||[]).length)?'<button id="sSim">Kanji dễ nhầm</button>':''}</div>`:''}
-    <div class="exs">${ex.map(e=>`<div class="ex"><button data-say="${esc(e.kana||e.ja)}" aria-label="Nghe câu ví dụ">${I.spk}</button><div><div class="ej">${esc(e.ja)}</div><div class="ek">${esc(e.kana)}</div><div class="ev lat">${esc(e.vi)}</div></div></div>`).join('')}</div>`;
-  sheet.classList.remove('showex','showsim'); sheet.style.transform='';
-  sheet.classList.add('open'); $('#shBody').scrollTop=0;
-  $('#sSay').onclick=()=>say(kana||t);
-  $('#sLine').onclick=()=>{if(i===cur){seekLine(j);sayStop=j}};
-  $('#sEx')&&($('#sEx').onclick=e=>{sheet.classList.toggle('showex');e.currentTarget.classList.toggle('on')});
-  $('#sSim')&&($('#sSim').onclick=e=>{sheet.classList.toggle('showsim');e.currentTarget.classList.toggle('on')});
-  // mark the word and keep it visible above the sheet
+    ${ks.length?`<div class="st lat">Ví dụ</div><div id="exs">${key()?'<div class="exwait lat">Đang tạo ví dụ…</div>':exHTML(ex)}</div>`:''}`;
+  sheet.style.transform=''; sheet.classList.add('open'); $('#shBody').scrollTop=0;
+  $('#sSay').onclick=()=>say(w.b||t,w.au);
+  $('#sLine').onclick=()=>{if(i!==cur)return;const k=order.findIndex(o=>o.j===j&&n>=o.ch.a&&n<=o.ch.b);if(k>=0)seekCk(k,{only:true})};
+  $('#sKnowW')&&($('#sKnowW').onclick=()=>{const was=knownW.has(w.b);
+    if(was){knownW.delete(w.b);addWordCard(w,l)}else{knownW.add(w.b);removeWordCard(w.b)}
+    store.set('knownW',[...knownW]);document.querySelectorAll('.wd').forEach(el=>{const x=wordAt(el.dataset.w).w;el.classList.toggle('kw',knownW.has(x?.b))});openSheet(ref,focusK)});
+  if(ks.length&&key()) liveExamples(w,l,ex);
   selEl&&selEl.classList.remove('sel');
   selEl=document.querySelector(`.wd[data-w="${ref}"]`); selEl&&selEl.classList.add('sel');
   setTimeout(()=>{
@@ -351,6 +443,20 @@ function openSheet(ref,focusK){
     if(selEl){const box=selEl.closest('.lines'),r=selEl.getBoundingClientRect(),top=sheet.getBoundingClientRect().top;
       if(r.bottom>top-12) box.scrollBy({top:r.bottom-top+40,behavior:'smooth'})}
   },260);
+}
+const exHTML=ex=>ex.length?ex.map(e=>`<div class="ex"><button data-say="${esc(e.ja)}" data-au="${esc(e.au||'')}" aria-label="Nghe câu ví dụ">${I.spk}</button><div><div class="ej">${esc(e.ja)}</div><div class="ek">${esc(e.kana||'')}</div><div class="ev lat">${esc(e.vi)}</div></div></div>`).join(''):'<div class="exwait lat">Chưa có ví dụ.</div>';
+const exCache=store.get('exCache',{});
+async function liveExamples(w,l,fallback){
+  const box=$('#exs'); if(!box) return;
+  if(exCache[w.b]){box.innerHTML=exHTML(exCache[w.b]);return}
+  try{
+    const txt=await ai([{role:'system',content:'Viết 2 câu ví dụ tiếng Nhật mới, ngắn (dưới 20 chữ), trình độ N5-N3, dùng từ được cho với cùng nghĩa như ngữ cảnh. Không dùng lại câu ngữ cảnh. Mỗi câu một dòng: tiếng Nhật | hiragana | tiếng Việt. Không giải thích, không dùng tiếng Anh.'},
+      {role:'user',content:`${w.b} (ngữ cảnh: ${l.text})`}],FLASH,200);
+    const ex=txt.split('\n').map(s=>s.split('|').map(x=>x.trim())).filter(p=>p.length>=3&&p[0]).slice(0,2).map(([ja,kana,vi])=>({ja,kana,vi}));
+    if(!ex.length) throw new Error('empty');
+    exCache[w.b]=ex; store.set('exCache',exCache);
+    if($('#exs')===box) box.innerHTML=exHTML(ex);
+  }catch(e){if($('#exs')===box) box.innerHTML=exHTML(fallback)}
 }
 function closeSheet(){
   if(!sheet.classList.contains('open')) return;
@@ -364,40 +470,142 @@ sheet.addEventListener('click',e=>{
     document.querySelectorAll(`.k[data-k="${ch}"]`).forEach(x=>x.classList.toggle('known',!was));
     st.classList.toggle('on',!was);st.textContent=was?'Đã biết?':'Đã biết ✓';
     toast(`${realKanji().filter(x=>known.has(x)).length} / ${realKanji().length} kanji đã biết`);return}
-  const sy=e.target.closest('[data-say]'); if(sy) say(sy.dataset.say);
+  const sy=e.target.closest('[data-say]'); if(sy) say(sy.dataset.say,sy.dataset.au);
 });
-// swipe the sheet down by its handle to close it
 {let y0=null,dy=0;const g=$('.grab');
   g.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;y0=e.clientY;dy=0;sheet.classList.add('drag');g.setPointerCapture(e.pointerId)});
   g.addEventListener('pointermove',e=>{if(y0==null)return;dy=Math.max(0,e.clientY-y0);sheet.style.transform=`translateY(${dy}px)`});
   const up=()=>{if(y0==null)return;y0=null;sheet.classList.remove('drag');if(dy>70)closeSheet();else sheet.style.transform=''};
   g.addEventListener('pointerup',up);g.addEventListener('pointercancel',up);}
 
-// ---------- hurdle checks
+// ---------- follow-up chat under a chunk's explanation
+async function askChunk(ckDiv,deep){
+  const inp=ckDiv.querySelector('.ask input'), chat=ckDiv.querySelector('.chat');
+  const j=+ckDiv.dataset.j,q=+ckDiv.dataset.q,c=clips[+ckDiv.closest('.clip').dataset.i],l=c.lines[j],ch=(l.ch||[])[q]||{};
+  let question=inp.value.trim();
+  if(deep&&!question){const qs=chat.querySelectorAll('.q');question=qs.length?qs[qs.length-1].dataset.q:''}
+  if(!question){inp.focus();return}
+  inp.value='';
+  const cq=document.createElement('div');cq.className='q';cq.dataset.q=question;cq.textContent='Bạn: '+question+(deep?' (nghĩ kỹ)':'');
+  const ca=document.createElement('div');ca.className='a wait';ca.textContent='…';chat.append(cq,ca);
+  if(!key()){ca.className='a';ca.textContent=NOKEY;return}
+  const ctx=c.lines.map(x=>x.text).join('\n');
+  try{
+    ca.textContent=await ai([{role:'system',content:'Bạn là giáo viên tiếng Nhật người Việt. Trả lời bằng tiếng Việt, ngắn gọn (tối đa 3 câu), trực tiếp từ tiếng Nhật, không dùng tiếng Anh.'},
+      {role:'user',content:`Phụ đề đoạn video (máy chép lại, có thể sai):\n${ctx}\n\nCụm đang hỏi: ${l.w.slice(ch.a??0,(ch.b??l.w.length-1)+1).map(wText).join('')}\nBản dịch: ${ch.vi||l.vi}\nGiải thích đã có: ${ch.x||''}\n\nCâu hỏi: ${question}`}],deep?STRONG:FLASH,deep?600:300);
+    ca.className='a';
+  }catch(e){ca.className='a';ca.textContent=e.message==='nokey'?NOKEY:'Lỗi: '+e.message}
+}
+
+// ---------- settings
+function openSettings(){
+  const k=key();
+  $('#set').innerHTML=`<button class="x" aria-label="Đóng">${I.close}</button><h2>Cài đặt</h2>
+    <label for="orkey">Khóa OpenRouter (cho ví dụ, hỏi thêm)</label>
+    <input id="orkey" type="password" autocomplete="off" placeholder="sk-or-v1-… lorem ipsum: dán khóa của bạn vào đây" value="${esc(k)}">
+    <div class="note">Chỉ lưu trên điện thoại này, không bao giờ nằm trong trang web công khai. Nên tạo một khóa riêng có giới hạn chi tiêu trên openrouter.ai.</div>
+    <div class="row"><button class="btn pri" id="kSave">Lưu khóa</button><button class="btn" id="kTest">Thử khóa</button>${k?'<button class="btn" id="kDel">Xóa khóa</button>':''}</div>
+    <div class="sw"><span>Cho phép chọn chữ (nhấn giữ)</span><input type="checkbox" id="selT" ${selOn?'checked':''}></div>
+    <h2 style="margin-top:22px">Bộ thẻ</h2>
+    <div class="note">${deck.length} thẻ (${deck.filter(c=>c.src==='anki').length} từ Anki, ${deck.filter(c=>c.src==='nghe').length} từ Nghe), ${deckDue()} thẻ đến hạn.</div>
+    <label>Chuyển bộ thẻ Anki vào Nghe: trong Anki chọn bộ thẻ → Export → .apkg, bật "Include scheduling information"</label>
+    <input type="file" id="apkg" accept=".apkg,.colpkg,application/zip,application/octet-stream">
+    <div class="row"><button class="btn" id="dExp">Xuất ra Anki (.txt)</button><button class="btn" id="dDiag">Kiểm tra</button></div>
+    <div class="note" id="impMsg"></div>`;
+  $('#set').classList.add('open');
+  $('#set .x').onclick=()=>$('#set').classList.remove('open');
+  $('#kSave').onclick=()=>{store.set('orkey',$('#orkey').value.trim());toast('Đã lưu khóa');openSettings()};
+  $('#kTest').onclick=async()=>{store.set('orkey',$('#orkey').value.trim());toast('Đang thử…',0);try{const r=await ai([{role:'user',content:'Trả lời đúng một từ: はい'}],FLASH,10);toast('Khóa dùng được: '+r)}catch(e){toast(e.message==='nokey'?'Chưa có khóa':'Lỗi: '+e.message,4000)}};
+  $('#kDel')&&($('#kDel').onclick=()=>{store.set('orkey','');openSettings()});
+  $('#selT').onchange=e=>{selOn=e.target.checked;store.set('selon',selOn);syncBar()};
+  $('#apkg').onchange=e=>e.target.files[0]&&importApkg(e.target.files[0]);
+  $('#dExp').onclick=exportDeck; $('#dDiag').onclick=diag;
+}
+
+// ---------- Anki import (.apkg → cards with their scheduling) and export (tab-separated text Anki can import)
+const loadScript=src=>new Promise((ok,no)=>{if(document.querySelector(`script[src="${src}"]`))return ok();const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error('load '+src));document.head.appendChild(s)});
+const strip=h=>String(h||'').replace(/\[sound:[^\]]*\]/g,'').replace(/<br\s*\/?>|<\/div>|<\/p>/gi,'\n').replace(/<[^>]+>/g,'').replace(/&nbsp;/g,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&').replace(/\n{3,}/g,'\n\n').trim();
+async function importApkg(file){
+  const msg=$('#impMsg'); msg.textContent='Đang đọc…';
+  try{
+    await Promise.all([loadScript('vendor/fflate.umd.js'),loadScript('vendor/fzstd.umd.js'),loadScript('vendor/sql-wasm.js')]);
+    const files=fflate.unzipSync(new Uint8Array(await file.arrayBuffer()));
+    let db=files['collection.anki21b'];
+    if(db) db=fzstd.decompress(db); else db=files['collection.anki21']||files['collection.anki2'];
+    if(!db) throw new Error('không thấy collection trong file');
+    const SQL=await initSqlJs({locateFile:f=>'vendor/'+f});
+    const d=new SQL.Database(db);
+    const q=(s)=>{const r=d.exec(s);return r.length?r[0].values:[]};
+    const crt=(q('select crt from col')[0]||[0])[0];
+    const rows=q('select c.id,n.flds,c.type,c.queue,c.due,c.ivl,c.reps,c.lapses,c.data,n.id from cards c join notes n on c.nid=n.id where c.ord=0');
+    const today=Math.floor((Date.now()/1000-crt)/86400);
+    let added=0,skipped=0;
+    const have=new Set(deck.map(c=>c.id));
+    for(const [cid,flds,type,queue,due,ivl,reps,lapses,data,nid] of rows){
+      const id='a:'+nid; if(have.has(id)){skipped++;continue}
+      const f=String(flds).split('\x1f').map(strip), front=f[0]; if(!front) continue;
+      const card=newFsrsCard(); let mem={};try{mem=JSON.parse(data||'{}')}catch{}
+      if(type===2||type===3){ // review or relearning: keep when it is due and how long the interval is
+        const dueDate=type===2?new Date(Date.now()+(due-today)*86400000):new Date(due*1000);
+        Object.assign(card,{state:type===2?2:3,due:dueDate,stability:mem.s||Math.max(ivl,1),difficulty:mem.d||5,scheduled_days:Math.max(ivl,0),reps,lapses,
+          last_review:new Date(dueDate.getTime()-Math.max(ivl,1)*86400000)});
+      }else if(type===1){Object.assign(card,{state:1,due:new Date(due*1000),reps,lapses})}
+      if(queue===-1) card.sus=1;
+      deck.push({id,src:'anki',front,back:f.slice(1).filter(Boolean).join('\n'),f:card,sus:queue===-1?1:0,added:Date.now()});added++;
+    }
+    d.close(); saveDeck();
+    msg.textContent=`Đã thêm ${added} thẻ${skipped?`, bỏ qua ${skipped} thẻ đã có`:''}. ${deckDue()} thẻ đến hạn.`;
+  }catch(e){msg.textContent='Không đọc được file: '+e.message}
+}
+function exportDeck(){
+  const rows=deck.filter(c=>c.src==='nghe').map(c=>[c.front,c.back.replace(/\n/g,'<br>')].map(x=>x.replace(/\t/g,' ')).join('\t'));
+  if(!rows.length){toast('Chưa có thẻ nào từ Nghe');return}
+  const blob=new Blob(['#separator:tab\n#html:true\n#notetype:Basic\n#deck:Nghe\n'+rows.join('\n')],{type:'text/plain'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='nghe-anki.txt';a.click();toast(`Đã xuất ${rows.length} thẻ`);
+}
+
+// ---------- review (FSRS)
+let revCard=null;
+function openReview(){
+  if(!window.FSRS){toast('Đang tải bộ lập lịch…');return}
+  const t=Date.now(), due=deck.filter(c=>!c.sus&&new Date(c.f.due).getTime()<=t).sort((a,b)=>new Date(a.f.due)-new Date(b.f.due));
+  const el=$('#rev'); el.classList.add('open'); el.classList.remove('shown');
+  if(!due.length){el.innerHTML=`<button class="x" aria-label="Đóng">${I.close}</button><h2>Ôn tập</h2><div class="card"><div class="front lat" style="font-size:22px">Hết thẻ đến hạn 🎉</div><div class="meta">${deck.length} thẻ trong bộ. ${deck.length?'':'Chạm vào từ trong video, hoặc chuyển bộ Anki vào trong Cài đặt.'}</div></div>`;
+    el.querySelector('.x').onclick=()=>el.classList.remove('open');return}
+  revCard=due[0];
+  const f=FSRS.fsrs(), card={...revCard.f,due:new Date(revCard.f.due),last_review:revCard.f.last_review?new Date(revCard.f.last_review):undefined};
+  const pre=f.repeat(card,now()), R=FSRS.Rating, fmtIv=c=>{const d=(new Date(c.card.due)-Date.now())/86400000;return d<1/24?Math.max(1,Math.round(d*1440))+' ph':d<1?Math.round(d*24)+' giờ':d<30?Math.round(d)+' ngày':Math.round(d/30)+' tháng'};
+  el.innerHTML=`<button class="x" aria-label="Đóng">${I.close}</button><h2>Ôn tập <span class="meta">${due.length} thẻ</span></h2>
+    <div class="card"><div class="front">${esc(revCard.front)}</div>${revCard.au?`<button id="rSay" aria-label="Nghe">${I.spk}</button>`:''}<div class="back">${esc(revCard.back)}</div></div>
+    <button class="show" id="rShow">Hiện đáp án</button>
+    <div class="grades">${[['Lại',R.Again],['Khó',R.Hard],['Được',R.Good],['Dễ',R.Easy]].map(([n,r])=>`<button data-r="${r}">${n}<small>${fmtIv(pre[r])}</small></button>`).join('')}</div>`;
+  el.querySelector('.x').onclick=()=>el.classList.remove('open');
+  $('#rSay')&&($('#rSay').onclick=()=>say(revCard.front,revCard.au));
+  $('#rShow').onclick=()=>{el.classList.add('shown');revCard.au&&say(revCard.front,revCard.au)};
+  el.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{revCard.f=pre[+b.dataset.r].card;saveDeck();openReview()});
+}
+
+// ---------- checks
 function diag(){
   const avg=stat.seeks.length?(stat.seeks.reduce((a,b)=>a+b,0)/stat.seeks.length):null;
   const pwa=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
   const ms=[...stat.startMs].sort((a,b)=>a-b), med=ms.length?ms[Math.floor(ms.length/2)]:null;
-  const kN=realKanji().length, lN=clips.reduce((a,c)=>a+c.lines.length,0);
   const rows=[
-   [stat.blocked===0?(stat.loads>1?true:null):false,'Sound keeps playing as you swipe',stat.blocked?`iOS blocked autoplay ${stat.blocked} time(s): a tap was needed.`:(stat.loads>1?'No autoplay blocks so far.':'Swipe to a second clip to test.')],
-   [med==null?null:ms[ms.length-1]<3000,'Next clip starts quickly',med==null?'Swipe to a few clips to measure.':`Median ${(med/1000).toFixed(1)} s, slowest ${(ms[ms.length-1]/1000).toFixed(1)} s over ${ms.length} clips. Restarted a stuck clip ${stat.kicks} time(s).`],
-   [avg==null?null:avg<.4,'Line jumps land on time',avg==null?'Tap a few lines to measure.':`Average miss ${avg.toFixed(2)} s over ${stat.seeks.length} jumps.`],
-   [pwa?(stat.stalls===0):null,'Runs as a Home Screen app without freezing',pwa?(stat.stalls?`${stat.stalls} freeze(s) detected (iOS 26 bug).`:'Installed, no freezes detected yet. Close and reopen it to test the iOS 26 bug.'):'Not installed yet: Share → Add to Home Screen, then open it from there.'],
-   [!!jaVoice,'Japanese voice for words',jaVoice?`Using “${jaVoice.name}”. Better voices: Settings → Accessibility → Spoken Content → Voices → Japanese.`:'No Japanese voice found on this device.'],
-   [true,'Vietnamese made without English in between',`${lN} lines translated and explained, ${kN} kanji meanings, example sentences: Claude Haiku 5.5 and DeepSeek on OpenRouter, run once on the Mac.`],
+   [stat.blocked===0?(stat.loads>1?true:null):false,'Âm thanh khi vuốt sang đoạn mới',stat.blocked?`iOS chặn tự phát ${stat.blocked} lần.`:(stat.loads>1?'Chưa bị chặn lần nào.':'Vuốt sang đoạn thứ hai để thử.')],
+   [med==null?null:ms[ms.length-1]<3000,'Đoạn mới bắt đầu nhanh',med==null?'Vuốt qua vài đoạn để đo.':`Trung vị ${(med/1000).toFixed(1)} s, chậm nhất ${(ms[ms.length-1]/1000).toFixed(1)} s qua ${ms.length} đoạn. Đã khởi động lại ${stat.kicks} lần.`],
+   [avg==null?null:avg<.4,'Nhảy cụm đúng lúc',avg==null?'Chạm vài cụm để đo.':`Lệch trung bình ${avg.toFixed(2)} s qua ${stat.seeks.length} lần.`],
+   [pwa?(stat.stalls===0):null,'Chạy như ứng dụng trên màn hình chính',pwa?(stat.stalls?`${stat.stalls} lần đứng hình (lỗi iOS 26).`:'Chưa thấy đứng hình.'):'Chưa cài: Chia sẻ → Thêm vào MH chính.'],
+   [!!key(),'AI trực tiếp',key()?'Đã có khóa OpenRouter.':'Chưa có khóa: ví dụ dùng bản soạn sẵn, không hỏi thêm được.'],
   ];
-  $('#diag').innerHTML=`<h2>Hurdle checks</h2>${rows.map(([ok,t,d])=>`<div class="chk"><span class="s">${ok===true?'✅':ok===false?'⚠️':'⏳'}</span><b>${esc(t)}</b><span></span><span class="d">${esc(d)}</span></div>`).join('')}
-   <p style="color:var(--dim);font-size:13px">${realKanji().filter(x=>known.has(x)).length} of ${kN} kanji marked known. YouTube's own buttons are cropped out and our controls sit on the player: fine for a personal tool, not allowed for a published app under YouTube's API terms. Look-alike kanji: Yencken &amp; Baldwin, CC BY 3.0.</p>
-   <button id="dClose">Close</button>`;
-  $('#diag').classList.add('open'); $('#dClose').onclick=()=>$('#diag').classList.remove('open');
+  const el=$('#set'); el.innerHTML=`<button class="x" aria-label="Đóng">${I.close}</button><h2>Kiểm tra</h2>${rows.map(([ok,t,d])=>`<div class="chkr"><span>${ok===true?'✅':ok===false?'⚠️':'⏳'}</span><b>${esc(t)}</b><span></span><span class="d">${esc(d)}</span></div>`).join('')}
+   <p class="note">${realKanji().filter(x=>known.has(x)).length}/${realKanji().length} kanji và ${knownW.size} từ đã biết. Nút của YouTube bị cắt khỏi khung và nút của Nghe nằm trên video: được cho công cụ cá nhân, không được cho ứng dụng phát hành. Kanji dễ nhầm: Yencken &amp; Baldwin, CC BY 3.0. Phụ đề: Whisper (máy chép lại, có thể sai).</p>`;
+  el.classList.add('open'); el.querySelector('.x').onclick=()=>el.classList.remove('open');
 }
 
 // ---------- gestures
-// video: tap = show/hide controls, hold = 0.5x while held, vertical swipe = native scroll to the next card
 let pd=null;
 feed.addEventListener('pointerdown',e=>{
-  if(e.target.closest('.ovb')) return;
+  if(e.target.closest('.ovb,input,.ask')) return;
   const slot=e.target.closest('.slot');
   if(slot){
     if(+slot.closest('.clip').dataset.i!==cur) return;
@@ -412,49 +620,57 @@ function endPress(e,cancel){
   if(!pd) return; const p=pd; pd=null; clearTimeout(p.t);
   if(p.slot){
     if(p.held){player.setPlaybackRate(speed);p.slot.querySelector('.badge').classList.remove('on')}
-    else if(!cancel&&!p.moved){if(sheet.classList.contains('open'))closeSheet();else showOv(!p.slot.querySelector('.ov').classList.contains('show'))}
+    else if(!cancel&&!p.moved){
+      if(sheet.classList.contains('open')) closeSheet();
+      else if(lastState!==1&&lastState!==3){userPaused=false;player.playVideo();showOv(true)} // paused: a tap plays
+      else showOv(!p.slot.querySelector('.ov').classList.contains('show'));
+    }
     return;
   }
   if(cancel) return;
   const dx=e.clientX-p.x,dy=e.clientY-p.y;
-  if(Math.abs(dx)>50&&Math.abs(dx)>2*Math.abs(dy)){seekLine(line+(dx<0?1:-1));feed.dataset.swiped='1'}
+  if(Math.abs(dx)>50&&Math.abs(dx)>2*Math.abs(dy)){seekCk(line+(dx<0?1:-1));feed.dataset.swiped='1'}
 }
 feed.addEventListener('pointerup',e=>endPress(e,false));
 feed.addEventListener('pointercancel',e=>endPress(e,true));
-feed.addEventListener('contextmenu',e=>{if(e.target.closest('.slot'))e.preventDefault()});
+feed.addEventListener('contextmenu',e=>{if(!selOn)e.preventDefault()});
+feed.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.ask input'))askChunk(e.target.closest('.ck'),false)});
 feed.addEventListener('click',e=>{
   if(feed.dataset.swiped){delete feed.dataset.swiped;return}
   const ob=e.target.closest('.ovb');
   if(ob){const a=ob.dataset.a;
-    if(a==='play') togglePlay(); else if(a==='prev') seekLine(line-1); else if(a==='next') seekLine(line+1);
-    else if(a==='loop'){loop=!loop;toast(loop?'Lặp lại câu này':'Tắt lặp')}
-    else if(a==='stop'){stopEach=!stopEach;pausedAt=-1;toast(stopEach?'Dừng sau mỗi câu':'Phát liên tục')}
+    if(a==='play') togglePlay(); else if(a==='prev') seekCk(line-1); else if(a==='next') seekCk(line+1);
+    else if(a==='loop'){loop=!loop;toast(loop?'Lặp lại cụm này':'Tắt lặp')}
+    else if(a==='stop'){stopEach=!stopEach;pausedAt=-1;toast(stopEach?'Dừng sau mỗi cụm':'Phát liên tục')}
     else if(a==='speed'){speed=speed===1?.75:speed===.75?.5:1;player.setPlaybackRate(speed)}
     syncOv(); showOv(true); return}
-  const ln=e.target.closest('.ln'); if(!ln) return;
-  const i=+ln.closest('.clip').dataset.i, j=+ln.dataset.j;
-  if(e.target.closest('.tb')){ // swap this line to Vietnamese; the previously swapped line goes back
-    if(rev&&rev!==ln) rev.classList.remove('rev');
-    ln.classList.toggle('rev'); rev=ln.classList.contains('rev')?ln:null; return}
-  if(e.target.closest('.xb')){
-    if(xo&&xo!==ln) xo.classList.remove('xo');
-    ln.classList.toggle('xo'); xo=ln.classList.contains('xo')?ln:null; return}
+  const ck=e.target.closest('.ck'); if(!ck) return;
+  if(e.target.closest('.send')){askChunk(ck,false);return}
+  if(e.target.closest('.deep')){askChunk(ck,true);return}
+  if(e.target.closest('.ask')) return;
+  const i=+ck.closest('.clip').dataset.i;
+  if(e.target.closest('.tb')){if(rev&&rev!==ck)rev.classList.remove('rev');ck.classList.toggle('rev');rev=ck.classList.contains('rev')?ck:null;return}
+  if(e.target.closest('.xb')){if(xo&&xo!==ck)xo.classList.remove('xo');ck.classList.toggle('xo');xo=ck.classList.contains('xo')?ck:null;return}
+  if(e.target.closest('.xp')) return;
   if(i!==cur) return;
   const wd=e.target.closest('.wd');
-  if(wd){openSheet(wd.dataset.w,e.target.closest('.k')?.dataset.k); return}
+  if(wd){openSheet(wd.dataset.w,e.target.closest('.k')?.dataset.k);return}
   if(sheet.classList.contains('open')){closeSheet();return}
-  seekLine(j);
+  const k=order.findIndex(o=>o.j===+ck.dataset.j&&o.q===+ck.dataset.q); if(k>=0) seekCk(k,{only:true}); // a chunk tap plays just that chunk
 });
 
 // ---------- bar
-$('#bRuby').onclick=()=>{ruby={vi:'furi',furi:'off',off:'vi'}[ruby];store.set('ruby2',ruby);rerenderLines();toast({vi:'Nghĩa tiếng Việt',furi:'Furigana',off:'Không có chữ trên'}[ruby])};
-$('#bSub').onclick=()=>{sub=!sub;store.set('sub',sub);syncBar();toast(sub?'Bản dịch dưới mỗi câu':'Bản dịch khi bấm 文A')};
+$('#bRuby').onclick=()=>{ruby={vi:'furi',furi:'off',off:'vi'}[ruby];store.set('ruby2',ruby);rerenderLines();highlight(line,false);toast({vi:'Nghĩa tiếng Việt',furi:'Furigana',off:'Không có chữ trên'}[ruby])};
+$('#bSub').onclick=()=>{sub=!sub;store.set('sub',sub);syncBar();toast(sub?'Bản dịch dưới mỗi cụm':'Bản dịch khi bấm 文A')};
 let sorted=false;
 $('#bSort').onclick=e=>{sorted=!sorted;e.currentTarget.classList.toggle('on',sorted);e.currentTarget.setAttribute('aria-pressed',sorted);
-  if(sorted) clips.sort((a,b)=>{const x=newK(a),y=newK(b);return (x===0)-(y===0)||x-y}); else clips=[...D.clips];
-  render();feed.scrollTop=0;goClip(0);place();toast(sorted?'Ít kanji mới trước':'Thứ tự gốc')};
-$('#bDiag').onclick=diag;
-$('#go').onclick=()=>{$('#start').remove();started=true;stat.t0=performance.now();if(ready)player.playVideo();if('speechSynthesis' in window)speechSynthesis.getVoices()};
+  // aim for about one or two new words per line: rank by how far each clip is from that
+  if(sorted){const sc=c=>{const {n}=newWords(c),per=n/c.lines.length;return n===0?99:Math.abs(per-1.5)};clips.sort((a,b)=>sc(a)-sc(b))} else clips=[...D.clips];
+  render();feed.scrollTop=0;goClip(0);place();toast(sorted?'Đoạn có khoảng 1–2 từ mới mỗi câu lên trước':'Thứ tự gốc')};
+$('#bDeck').onclick=openReview;
+$('#bReload').onclick=async()=>{toast('Đang tải lại…',0);try{const r=await navigator.serviceWorker?.getRegistration();await r?.update()}catch{}location.reload()};
+$('#bSet').onclick=openSettings;
+$('#go').onclick=()=>{$('#start').remove();started=true;stat.t0=performance.now();if(ready)player.playVideo();au.load()};
 
 // ---------- boot
 window.onYouTubeIframeAPIReady=()=>{
@@ -462,9 +678,9 @@ window.onYouTubeIframeAPIReady=()=>{
   player=new YT.Player('yt',{width:'100%',height:'100%',videoId:c.vid,
     playerVars:{playsinline:1,controls:0,disablekb:1,fs:0,rel:0,iv_load_policy:3,cc_load_policy:0,start:Math.floor(c.start),origin:location.origin,mute:QUIET?1:0},
     events:{
-      onReady:()=>{if(QUIET){player.mute();toast('Muted for testing (localhost). Add ?sound=1 to hear it.')}
-        ready=true;stat.loads=1;stat.t0=performance.now();player.setPlaybackRate(speed);secs[0].classList.add('live','loading');highlight(0);place();syncOv();if(started)player.playVideo()},
-      onAutoplayBlocked:()=>{stat.blocked++;document.body.classList.add('needtap');toast('Tap the video once to turn the sound on',0)},
+      onReady:()=>{if(QUIET){player.mute();toast('Tắt tiếng để thử (?mute=1)')}
+        ready=true;stat.loads=1;stat.t0=performance.now();player.setPlaybackRate(speed);secs[0].classList.add('live','loading');order=cks();highlight(0);place();syncOv();if(started)player.playVideo()},
+      onAutoplayBlocked:()=>{stat.blocked++;document.body.classList.add('needtap');toast('Chạm video một lần để bật tiếng',0)},
       onStateChange:e=>{
         if(e.data===1){
           if(QUIET&&!player.isMuted())player.mute();
@@ -475,7 +691,8 @@ window.onYouTubeIframeAPIReady=()=>{
         if(e.data===3&&!secs[cur]?.querySelector('.th.gone')) secs[cur]?.classList.add('loading');
       }}});
 };
-fetch('data.json').then(r=>r.json()).then(d=>{D=d;clips=[...d.clips];render();place();const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';document.body.appendChild(s)});
+fetch('data.json').then(r=>r.json()).then(d=>{D=d;clips=[...d.clips];render();place();syncBar();const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';document.body.appendChild(s)});
+addEventListener('load',()=>syncBar());
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>

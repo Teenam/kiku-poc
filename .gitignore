@@ -2,3 +2,5 @@ __pycache__/
 .DS_Store
 .claude/
 enrich_cache.json
+.venv-tools/
+.venv-whisper/

@@ -59,12 +59,23 @@ for vid, (ch, title) in meta.items():
                       'start': c[0]['s'], 'end': c[-1]['e'], 'lines': c})
         for l in c: used.update(KANJI.findall(l['text']))
 
+# Look-alike kanji: Yencken & Baldwin stroke edit distance over the jouyou set (CC BY 3.0)
+sims = {}
+sim_path = os.path.join(dl_dir, 'jyouyou__strokeEditDistance.csv')
+if os.path.exists(sim_path):
+    for ln in open(sim_path, encoding='utf-8'):
+        p = ln.split()
+        if p and p[0] in used:
+            pairs = [(p[i], float(p[i + 1])) for i in range(1, len(p) - 1, 2)]
+            sims[p[0]] = [k for k, sc in pairs if sc >= 0.5][:4]
+want = used | {k for v in sims.values() for k in v}
+
 # Kanji data: KANJIDIC2 (meanings, readings, JLPT, Vietnamese) + Unihan fallback for Hán Việt
 kd = {}
 root = ET.parse(gzip.open(os.path.join(dl_dir, 'kanjidic2.xml.gz'))).getroot()
 for ch in root.iter('character'):
     lit = ch.findtext('literal')
-    if lit not in used: continue
+    if lit not in want: continue
     rm = ch.find('reading_meaning')
     on, kun, vi, mean = [], [], [], []
     if rm is not None:
@@ -79,6 +90,9 @@ for ch in root.iter('character'):
     kd[lit] = {'on': on[:3], 'kun': kun[:3], 'hv': vi[:2], 'mean': mean[:4],
                'jlpt': int(misc.findtext('jlpt') or 0), 'grade': int(misc.findtext('grade') or 0),
                'strokes': int(misc.findtext('stroke_count') or 0)}
+    if lit not in used: kd[lit]['x'] = 1  # only here as a look-alike
+for k, v in sims.items():
+    kd[k]['sim'] = [x for x in v if x in kd]
 
 uni_vi, variants = {}, {}
 for fn, store, field in (('Unihan_Readings.txt', uni_vi, 'kVietnamese'),):
@@ -92,13 +106,13 @@ for ln in open(os.path.join(dl_dir, 'Unihan_Variants.txt'), encoding='utf-8'):
         c = chr(int(p[0][2:], 16))
         variants.setdefault(c, []).extend(chr(int(x.split('<')[0][2:], 16)) for x in p[2].split())
 missing = []
-for k in used:
+for k in used | set(kd):
     d = kd.setdefault(k, {'on': [], 'kun': [], 'hv': [], 'mean': [], 'jlpt': 0, 'grade': 0, 'strokes': 0})
     if not d['hv']:
         cands = uni_vi.get(k) or next((uni_vi[v] for v in variants.get(k, []) if v in uni_vi), [])
         d['hv'] = cands[:2]
         d['hvsrc'] = 'unihan' if cands else ''
-    if not d['hv']: missing.append(k)
+    if not d['hv'] and k in used: missing.append(k)
 
 json.dump({'clips': clips, 'kanji': kd}, open(out, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 print(f'clips={len(clips)} kanji={len(used)} no_han_viet={len(missing)} {"".join(sorted(missing))}')

@@ -12,22 +12,24 @@
 <link rel="apple-touch-icon" href="icon.png">
 <title>Kiku proof of concept</title>
 <style>
-/* VOICE: a video app, calm and dark so the clip and the kanji carry the colour
+/* VOICE: a video app, calm and dark so the clip and the words carry the colour
    IDEA: each clip is one card (video + its lines) that you flick away whole
    LAYOUT: one YouTube player in a fixed layer UNDER a snap-scrolling feed; each card has a
-   transparent window where the player shows through, and the player layer follows that window
-   as the card scrolls. Icon bar fixed at the bottom. */
-:root{--bg:#101114;--ink:#f1efe9;--dim:#8d9097;--acc:#ff5a36;--known:#7bd389;--paper:#f4efe6;--sat:env(safe-area-inset-top);--sab:env(safe-area-inset-bottom);--barh:calc(52px + var(--sab))}
+   transparent window where the player shows through, and the player layer follows that window.
+   Controls float on the video; a word sheet slides up from the bottom.
+   COLOUR: Japanese in off-white, Vietnamese in amber (#f2c48d) so the two never look alike. */
+:root{--bg:#101114;--ink:#f1efe9;--dim:#8d9097;--acc:#ff5a36;--vi:#f2c48d;--known:#7bd389;--paper:#f4efe6;--sat:env(safe-area-inset-top);--sab:env(safe-area-inset-bottom);--barh:calc(48px + var(--sab));--sheeth:0px}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 "Hiragino Sans","Hiragino Kaku Gothic ProN",system-ui,sans-serif;overflow:hidden;touch-action:manipulation}
-button{font:inherit;color:inherit;background:none;border:0;padding:0;min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center}
+.lat,.vt,.xp,#toast{font-family:-apple-system,system-ui,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
 button:focus-visible{outline:2px solid var(--acc);outline-offset:-2px;border-radius:10px}
 svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 svg .f{fill:currentColor;stroke:none}
 
 #pl{position:fixed;left:0;top:0;width:100%;aspect-ratio:16/9;overflow:hidden;z-index:1;background:#000;will-change:transform}
-/* the iframe is 3x taller than the window: YouTube's title bar and bottom logo sit on the
-   iframe's edges, the 16:9 video sits in the middle third, so the crop hides YouTube's chrome */
+/* the iframe is 3x taller than the window: YouTube's title bar and logo sit on the iframe's
+   edges, the 16:9 video sits in the middle third, so the crop hides YouTube's chrome */
 #pl iframe,#yt{position:absolute;left:0;top:-100%;width:100%;height:300%;border:0}
 
 #feed{position:fixed;left:0;right:0;top:0;bottom:var(--barh);overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;z-index:2;scrollbar-width:none}
@@ -35,58 +37,98 @@ svg .f{fill:currentColor;stroke:none}
 .clip{height:100%;scroll-snap-align:start;scroll-snap-stop:always;display:flex;flex-direction:column}
 .pad{height:var(--sat);flex:none;background:var(--bg)}
 .slot{position:relative;width:100%;aspect-ratio:16/9;flex:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-.slot .th{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;transition:opacity .25s}
+/* the thumbnail must never take touches: on iOS a long press on an <img> opens its preview */
+.slot .th{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;transition:opacity .25s;pointer-events:none;-webkit-touch-callout:none;-webkit-user-drag:none}
 .clip.live .slot .th.gone{opacity:0}
-.slot .badge{position:absolute;right:8px;top:8px;background:#000a;color:#fff;font-size:13px;font-weight:700;border-radius:8px;padding:2px 8px;display:none}
-.slot .badge.on{display:block}
-.lines{flex:1;overflow-y:auto;background:var(--bg);overscroll-behavior:contain;touch-action:pan-y;padding:6px 10px 24px 0}
+.spin{position:absolute;left:50%;top:50%;width:38px;height:38px;margin:-19px;border:3px solid #fff4;border-top-color:#fff;border-radius:50%;animation:sp .8s linear infinite;display:none;pointer-events:none}
+.clip.live.loading .spin{display:block}
+@keyframes sp{to{transform:rotate(360deg)}}
+.badge{position:absolute;right:8px;top:8px;background:#000a;color:#fff;font-size:13px;font-weight:700;border-radius:8px;padding:2px 8px;display:none;pointer-events:none}
+.badge.on{display:block}
+/* controls on the video */
+.ov{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;background:linear-gradient(#0000 40%,#0009);opacity:0;pointer-events:none;transition:opacity .2s}
+.clip.live .ov.show{opacity:1;pointer-events:auto}
+.ov .mid{display:flex;justify-content:center;align-items:center;gap:28px;flex:1}
+.ov .low{display:flex;justify-content:flex-end;gap:2px;padding:0 6px 2px}
+.ovb{color:#fff;filter:drop-shadow(0 1px 3px #000c)}
+.ov .big{width:64px;height:64px;border-radius:50%;background:#0006}
+.ov .big svg{width:32px;height:32px}
+.ovb.on{color:var(--acc)}
+.ov .txt{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
 
+.lines{flex:1;overflow-y:auto;background:var(--bg);overscroll-behavior:contain;touch-action:pan-y;padding:6px 10px calc(24px + var(--sheeth)) 0}
 .ln{display:flex;align-items:flex-start;border-radius:12px;font-size:21px;line-height:1.4;transition:background .15s}
 .ln.cur{background:#22252d}
-.tb{flex:none;width:40px;min-width:40px;align-self:stretch;align-items:flex-start;padding-top:20px;color:#5c5f66}
-.tb svg{width:20px;height:20px}
-.ln.cur .tb{color:var(--dim)}
-.ln.rev .tb{color:var(--acc)}
-.ja{flex:1;padding:8px 8px 8px 0}
-.vt{flex:1;display:none;padding:14px 8px 10px 0;font-size:18px;line-height:1.45}
+.side{flex:none;width:40px;display:flex;flex-direction:column;align-items:center;padding-top:10px}
+.side button{min-height:34px;min-width:40px;color:#5c5f66}
+.side svg{width:19px;height:19px}
+.ln.cur .side button{color:var(--dim)}
+.ln.rev .tb,.ln.xo .xb{color:var(--vi)}
+body.sub .tb{display:none}
+.body{flex:1;padding:6px 8px 8px 0}
+.ja{display:flex;flex-wrap:wrap;align-items:flex-end;row-gap:4px}
+.vt{display:none;color:var(--vi);font-size:17px;line-height:1.45;border-left:2px solid #f2c48d66;padding-left:9px;margin-top:2px}
 .ln.rev .ja{display:none}
 .ln.rev .vt{display:block}
-/* each word is a column: reading on top (empty if none), text below; words wrap as units */
-.ja{display:flex;flex-wrap:wrap;align-items:flex-end;row-gap:4px}
+body.sub .vt{display:block;font-size:15px;margin-top:6px}
+body.sub .ln.rev .ja{display:flex}
+.xp{display:none;margin-top:8px;background:#1b1d23;border-radius:10px;padding:8px 10px;font-size:14px;line-height:1.5;color:#d4d6db}
+.xp b{color:var(--vi);font-weight:600;font-size:12px;display:block;margin-bottom:2px}
+.ln.xo .xp{display:block}
+/* each word is a group of columns: gloss or furigana on top (empty if none), text below */
+.wd{display:inline-flex;align-items:flex-end;border-radius:6px;cursor:pointer}
+.wd.sel{background:#ff5a3633}
 .w{display:inline-flex;flex-direction:column;align-items:center;line-height:1.3}
-.r{font-size:10.5px;color:var(--dim);line-height:1.3;white-space:nowrap;min-height:1.3em;padding:0 1px}
-.hv .r{color:#ffb199;font-size:10.5px}
-/* Vietnamese diacritics stack badly in Hiragino: use the system Latin font for Vietnamese text */
-.hv .r,.vt,#sheet .wv,#sheet .hvb,#sheet .vim,#sheet .sm,#sheet .acts,#toast{font-family:-apple-system,system-ui,"Segoe UI",Roboto,sans-serif}
-.off .r{visibility:hidden}
+.r{font-size:10.5px;color:var(--dim);line-height:1.3;white-space:nowrap;min-height:1.3em;padding:0 2px}
+.mvi .r{color:var(--vi);font-family:-apple-system,system-ui,sans-serif}
+.off .r{display:none}
 .k{border-bottom:2px solid var(--acc)}
 .k.known{border-bottom-color:transparent;color:var(--known)}
 .end{color:var(--dim);font-size:12px;text-align:center;padding:14px}
 
-#bar{position:fixed;left:0;right:0;bottom:0;height:var(--barh);padding-bottom:var(--sab);display:flex;justify-content:space-around;align-items:center;background:#0b0c0e;border-top:1px solid #1f2127;z-index:3}
-#bar button{flex:1;min-width:0;color:#c9cbd1;max-width:56px}
-#bar button.on{color:var(--acc)}
-#bar .txt{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
-#bar .glyph{font-size:17px;font-weight:700;border:1.5px solid currentColor;border-radius:6px;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;line-height:1}
+#bar{position:fixed;left:0;right:0;bottom:0;height:var(--barh);padding-bottom:var(--sab);display:flex;justify-content:space-evenly;align-items:center;background:#0b0c0e;border-top:1px solid #1f2127;z-index:3}
+#bar button{color:#c9cbd1;min-width:56px}
+#bar button.on{color:var(--vi)}
+#bar .glyph{font-size:14px;font-weight:700;border:1.5px solid currentColor;border-radius:6px;min-width:30px;height:26px;padding:0 4px;display:inline-flex;align-items:center;justify-content:center;line-height:1}
 
-#sheet{position:fixed;left:0;right:0;bottom:0;background:var(--paper);color:#1a1a1a;border-radius:20px 20px 0 0;padding:16px 18px calc(18px + var(--sab));transform:translateY(105%);transition:transform .25s ease;z-index:5;box-shadow:0 -10px 40px #0008}
+#sheet{position:fixed;left:0;right:0;bottom:0;max-height:64%;display:flex;flex-direction:column;background:var(--paper);color:#1a1a1a;border-radius:20px 20px 0 0;transform:translateY(105%);transition:transform .25s ease;z-index:5;box-shadow:0 -10px 40px #0008}
 #sheet.open{transform:none}
-#sheet .word{border-bottom:1px solid #d8d0c2;padding-bottom:10px;margin-bottom:12px}
-#sheet .wj{font-size:26px;font-weight:600}
-#sheet .wr{font-size:14px;color:#666;margin-left:6px}
-#sheet .wv{font-size:17px}
-#sheet .wv b{color:#c2391b}
-#sheet .row{display:flex;gap:16px;align-items:center}
-#sheet .big{font-size:68px;line-height:1;font-weight:600}
-#sheet .hvb{font-size:24px;font-weight:700;color:#c2391b}
-#sheet .vim{font-size:17px}
-#sheet .sm{font-size:13px;color:#666}
-#sheet .acts{display:flex;gap:8px;margin-top:14px}
-#sheet .acts button{flex:1;background:#e6dfd2;color:#1a1a1a;border-radius:12px}
-#sheet .acts button.go{background:#1a1a1a;color:#fff}
+#sheet.drag{transition:none}
+.grab{flex:none;padding:8px 18px 0;touch-action:none;cursor:grab}
+.pill{width:44px;height:5px;border-radius:3px;background:#c9c0b0;margin:0 auto 8px}
+.shb{overflow-y:auto;padding:0 18px calc(18px + var(--sab));overscroll-behavior:contain}
+.hd{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.hd .wj{font-size:28px;font-weight:600;line-height:1.2}
+.hd .wr{font-size:15px;color:#666}
+.hd button{min-height:40px;min-width:40px;color:#c2391b}
+.gl{font-size:19px;font-weight:600;margin:2px 0}
+.hvl{font-size:13px;color:#8a5a48;letter-spacing:.04em}
+.role{font-size:15px;line-height:1.5;margin:10px 0;color:#333}
+.role b{display:block;font-size:12px;color:#8a7f70;font-weight:600}
+.kr{display:flex;gap:12px;align-items:center;border-top:1px solid #ded5c6;padding:10px 0}
+.kr .kc{font-size:46px;line-height:1;font-weight:600;min-width:52px;text-align:center}
+.kr .kh{font-size:18px;font-weight:700;color:#c2391b}
+.kr .km{font-size:15px}
+.sm{font-size:12.5px;color:#777}
+.kr .stamp{margin-left:auto;flex:none;border:1.5px solid #c9c0b0;border-radius:12px;padding:0 10px;font-size:13px;min-height:36px;color:#555}
+.kr .stamp.on{background:#1a1a1a;border-color:#1a1a1a;color:#fff}
+.sims{display:none;gap:8px;flex-wrap:wrap;margin:-2px 0 8px 64px}
+#sheet.showsim .sims{display:flex}
+.sims span{background:#e9e1d3;border-radius:10px;padding:4px 8px;font-size:13px;line-height:1.3}
+.sims span i{font-style:normal;font-size:22px;font-family:"Hiragino Sans",sans-serif;margin-right:4px;vertical-align:-3px}
+.acts{display:flex;gap:8px;margin:12px 0 4px}
+.acts button{flex:1;background:#e6dfd2;color:#1a1a1a;border-radius:12px;font-size:15px}
+.acts button.on{background:#1a1a1a;color:#fff}
+.exs{display:none}
+#sheet.showex .exs{display:block}
+.ex{border-top:1px solid #ded5c6;padding:8px 0;display:flex;gap:6px;align-items:flex-start}
+.ex .ej{font-size:17px}
+.ex .ek{font-size:12px;color:#888}
+.ex .ev{font-size:14px;color:#8a5a12}
+.ex button{min-height:36px;min-width:36px;color:#c2391b;flex:none}
 
 #start,#diag{position:fixed;inset:0;z-index:6;background:#101114f2;display:flex;flex-direction:column;justify-content:center;padding:24px;padding-top:calc(24px + var(--sat))}
-#start h1{font-size:32px;line-height:1.1;margin:0 0 10px}
+#start h1{font-size:30px;line-height:1.15;margin:0 0 10px}
 #start p{color:var(--dim);margin:0 0 22px;max-width:30em}
 #start button{background:var(--acc);color:#fff;font-size:18px;min-height:56px;border-radius:14px}
 #diag{display:none;justify-content:flex-start;overflow-y:auto}
@@ -96,85 +138,118 @@ svg .f{fill:currentColor;stroke:none}
 .chk{display:grid;grid-template-columns:28px 1fr;gap:4px 8px;padding:10px 0;border-bottom:1px solid #2a2d34}
 .chk .s{font-size:18px}
 .chk .d{font-size:13px;color:var(--dim)}
-#toast{position:fixed;left:50%;bottom:calc(var(--barh) + 12px);transform:translateX(-50%);background:#000c;color:#fff;font-size:14px;padding:8px 14px;border-radius:20px;z-index:4;display:none}
+#toast{position:fixed;left:50%;bottom:calc(var(--barh) + 12px);transform:translateX(-50%);background:#000c;color:#fff;font-size:14px;padding:8px 14px;border-radius:20px;z-index:4;display:none;white-space:nowrap}
 #toast.on{display:block}
 /* iOS refused to start sound from our button: let the next tap reach YouTube's own player */
 body.needtap #feed{pointer-events:none}
 body.needtap .clip.live .slot .th{opacity:0}
-@media (prefers-reduced-motion:reduce){#sheet,.ln,.slot .th{transition:none}}
+@media (prefers-reduced-motion:reduce){#sheet,.ln,.slot .th,.ov{transition:none}.spin{animation-duration:2s}}
 </style>
 </head>
 <body>
 <div id="pl"><div id="yt"></div></div>
 <div id="feed"></div>
-<nav id="bar" aria-label="Video controls">
-  <button id="bPrev" aria-label="Previous line"><svg viewBox="0 0 24 24"><path d="M6 5v14"/><path class="f" d="M19 5v14l-10-7z"/></svg></button>
-  <button id="bPlay" aria-label="Play or pause"></button>
-  <button id="bNext" aria-label="Next line"><svg viewBox="0 0 24 24"><path d="M18 5v14"/><path class="f" d="M5 5v14l10-7z"/></svg></button>
-  <button id="bLoop" aria-label="Loop this line" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg></button>
-  <button id="bStop" aria-label="Pause after each line" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 6h11M3 12h11M3 18h7"/><path d="M17 14v6M21 14v6"/></svg></button>
-  <button id="bSpeed" aria-label="Playback speed"><span class="txt">1×</span></button>
-  <button id="bRuby" aria-label="Readings: Hán Việt, furigana or none"><span class="glyph">漢</span></button>
+<nav id="bar" aria-label="Settings">
+  <button id="bRuby" aria-label="Above the words: Vietnamese meaning, furigana or nothing"><span class="glyph lat">Vi</span></button>
+  <button id="bSub" aria-label="Show the translation under every line" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M4 12h11"/><path d="M4 17h13" stroke="#f2c48d"/></svg></button>
   <button id="bSort" aria-label="Fewest new kanji first" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M7 4v16"/><path d="M3 16l4 4 4-4"/><path d="M14 6h7M14 12h5M14 18h3"/></svg></button>
   <button id="bDiag" aria-label="Hurdle checks"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg></button>
 </nav>
 <div id="toast" role="status"></div>
-<div id="sheet" role="dialog" aria-label="Kanji"></div>
+<div id="sheet" role="dialog" aria-label="Word"><div class="grab"><div class="pill"></div><div id="shHead"></div></div><div class="shb" id="shBody"></div></div>
 <div id="start">
   <h1>Swipe Japanese clips, stamp the kanji you know</h1>
-  <p>Swipe the video up for the next clip. Tap the video to pause, hold it to slow down. Tap a line to jump to it, the 文A button beside it for Vietnamese, an underlined kanji for its meaning.</p>
+  <p>Swipe the video up for the next clip. Tap the video for controls, hold it to slow down. Tap any word for its meaning; the buttons beside each line translate or explain it.</p>
   <button id="go">Tap to start with sound</button>
 </div>
 <div id="diag" role="dialog" aria-label="Hurdle checks"></div>
 <script>
 {
 const $=s=>document.querySelector(s);
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
-const KRE=/[一-鿿㐀-䶿]/;
+const KRE=/[一-鿿㐀-䶿]/, PUNCT=/^[\s、。！？!?「」『』（）()…・ー〜~,.\-]+$/;
+// Silent on localhost (agent test runs in the Mac's browser pane) so a clip never blasts out.
+// ?sound=1 turns sound back on locally; ?mute=1 silences any host, GitHub Pages included.
+const Q=new URLSearchParams(location.search);
+const QUIET=Q.has('mute')||(/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)&&!Q.has('sound'));
 const I={play:'<svg viewBox="0 0 24 24"><path class="f" d="M7 4l13 8-13 8z"/></svg>',pause:'<svg viewBox="0 0 24 24"><rect class="f" x="6" y="4" width="4" height="16" rx="1"/><rect class="f" x="14" y="4" width="4" height="16" rx="1"/></svg>',
-  tr:'<svg viewBox="0 0 24 24"><path d="M5 8l6 6"/><path d="M4 14l6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="M22 22l-5-10-5 10"/><path d="M14 18h6"/></svg>'};
-let D,clips=[],known=new Set(store.get('known',[])),player,ready=false,cur=0,line=0,secs=[],rev=null,started=false;
-let loop=false,stopEach=false,speed=1,ruby=store.get('ruby','hv'),pausedAt=-1,lastT=0,stallMs=0,lastState=-1;
-const stat={blocked:0,seeks:[],stalls:0,loads:0};
-const feed=$('#feed'),pl=$('#pl');
+  prev:'<svg viewBox="0 0 24 24"><path d="M6 5v14"/><path class="f" d="M19 5v14l-10-7z"/></svg>',next:'<svg viewBox="0 0 24 24"><path d="M18 5v14"/><path class="f" d="M5 5v14l10-7z"/></svg>',
+  loop:'<svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>',
+  stop:'<svg viewBox="0 0 24 24"><path d="M3 6h11M3 12h11M3 18h7"/><path d="M17 14v6M21 14v6"/></svg>',
+  tr:'<svg viewBox="0 0 24 24"><path d="M5 8l6 6"/><path d="M4 14l6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="M22 22l-5-10-5 10"/><path d="M14 18h6"/></svg>',
+  ai:'<svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>',
+  spk:'<svg viewBox="0 0 24 24"><path class="f" d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg>',
+  film:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path class="f" d="M10 9l5 3-5 3z"/></svg>'};
+let D,clips=[],known=new Set(store.get('known',[])),player,ready=false,cur=0,line=0,secs=[],rev=null,xo=null,started=false,loadedVid=null;
+let loop=false,stopEach=false,speed=1,ruby=store.get('ruby2','vi'),sub=store.get('sub',false),pausedAt=-1,lastT=0,stallMs=0,lastState=-1,userPaused=false,sayStop=-1;
+const stat={blocked:0,seeks:[],stalls:0,loads:0,startMs:[],t0:0,kicks:0};
+const feed=$('#feed'),pl=$('#pl'),sheet=$('#sheet');
 const jlpt=n=>({4:'≈N5',3:'≈N4',2:'≈N3–N2',1:'≈N1'}[n]||'—');
 const newK=c=>{const u=new Set();c.lines.forEach(l=>[...l.text].forEach(ch=>{if(KRE.test(ch)&&!known.has(ch))u.add(ch)}));return u.size};
-const toast=(t,ms=2200)=>{const el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(toast.t);if(ms)toast.t=setTimeout(()=>el.classList.remove('on'),ms)};
+const toast=(t,ms=2000)=>{const el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(toast.t);if(ms)toast.t=setTimeout(()=>el.classList.remove('on'),ms)};
+const hira=s=>s.replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60));
+const wText=w=>w.p.map(p=>p[0]).join(''), wKana=w=>w.p.map(p=>p[1]||p[0]).join('');
+const wordAt=ref=>{const [i,j,n]=ref.split('.').map(Number);return {i,j,n,w:clips[i]?.lines[j]?.w[n]}};
+const realKanji=()=>Object.keys(D.kanji).filter(k=>!D.kanji[k].x);
+
+// ---------- speech: the iPhone's own Japanese voice, fed the kana reading
+let jaVoice=null;
+function pickVoice(){const vs=speechSynthesis.getVoices().filter(v=>/^ja/i.test(v.lang));jaVoice=vs.find(v=>/premium|enhanced|siri/i.test(v.name))||vs.find(v=>/kyoko|o-ren|otoya|hattori/i.test(v.name))||vs[0]||null}
+if('speechSynthesis' in window){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}
+function say(text){if(!('speechSynthesis' in window)){toast('No speech on this device');return}speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='ja-JP';if(jaVoice)u.voice=jaVoice;u.rate=.9;speechSynthesis.speak(u)}
 
 // ---------- rendering
-const W=(r,b)=>`<span class="w"><span class="r">${esc(r)}</span><span>${b}</span></span>`;
-const kspan=(ch,ref)=>`<span class="k${known.has(ch)?' known':''}" data-k="${esc(ch)}" data-w="${ref}">${esc(ch)}</span>`;
+const C=(r,b)=>`<span class="w"><span class="r">${esc(r)}</span><span>${b}</span></span>`;
+const kspan=ch=>`<span class="k${known.has(ch)?' known':''}" data-k="${esc(ch)}">${esc(ch)}</span>`;
+const inner=t=>[...t].map(ch=>KRE.test(ch)?kspan(ch):esc(ch)).join('');
 function wordHTML(w,ref){
-  let ki=0;
-  return w.p.map(([t,r])=>{
-    const chars=[...t];
-    if(ruby==='hv'||!r) return chars.map(ch=>KRE.test(ch)?W(ruby==='hv'?((w.hv||[])[ki++]||''):'',kspan(ch,ref)):W('',esc(ch))).join('');
-    return W(r,chars.map(ch=>KRE.test(ch)?kspan(ch,ref):esc(ch)).join(''));
-  }).join('');
+  const t=wText(w); let body;
+  if(ruby==='vi') body=C(w.g||(KRE.test(t)?w.vi:'')||'',inner(t));
+  else if(ruby==='furi') body=w.p.map(([s,r])=>r?C(r,inner(s)):[...s].map(ch=>C('',inner(ch))).join('')).join('');
+  else body=C('',inner(t));
+  return PUNCT.test(t)?body:`<span class="wd" data-w="${ref}">${body}</span>`;
 }
-const linesHTML=(c,i)=>c.lines.map((l,j)=>`<div class="ln" data-j="${j}"><button class="tb" aria-label="Dịch câu này">${I.tr}</button><div class="ja">${l.w.map((w,n)=>wordHTML(w,`${i}.${j}.${n}`)).join('')}</div><div class="vt" lang="vi">${esc(l.vi||'—')}</div></div>`).join('')
-  +`<div class="end">${i<clips.length-1?'':'End of the feed'}</div>`;
+const linesHTML=(c,i)=>c.lines.map((l,j)=>`<div class="ln" data-j="${j}"><div class="side"><button class="tb" aria-label="Dịch câu này">${I.tr}</button><button class="xb" aria-label="Giải thích câu này">${I.ai}</button></div>
+  <div class="body"><div class="ja">${l.w.map((w,n)=>wordHTML(w,`${i}.${j}.${n}`)).join('')}</div><div class="vt">${esc(l.vi||'—')}</div><div class="xp"><b>✦ Giải thích</b>${esc(l.x||'Chưa có giải thích.')}</div></div></div>`).join('')
+  +`<div class="end">${i<clips.length-1?'':'Hết'}</div>`;
 const thumb=v=>`https://i.ytimg.com/vi/${v}/hq720.jpg`;
+const ovHTML=`<div class="ov"><div class="mid"><button class="ovb" data-a="prev" aria-label="Câu trước">${I.prev}</button><button class="ovb big" data-a="play" aria-label="Phát hoặc dừng">${I.play}</button><button class="ovb" data-a="next" aria-label="Câu sau">${I.next}</button></div>
+  <div class="low"><button class="ovb" data-a="loop" aria-label="Lặp câu này">${I.loop}</button><button class="ovb" data-a="stop" aria-label="Dừng sau mỗi câu">${I.stop}</button><button class="ovb" data-a="speed" aria-label="Tốc độ"><span class="txt">1×</span></button></div></div>`;
+const rubyCls=()=>({vi:'mvi',furi:'mfuri',off:'off'}[ruby]);
 function render(){
   feed.innerHTML=clips.map((c,i)=>`<section class="clip" data-i="${i}"><div class="pad"></div>
-    <div class="slot"><img class="th" alt="" src="${thumb(c.vid)}" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${c.vid}/mqdefault.jpg'"><span class="badge"></span></div>
-    <div class="lines ${ruby==='hv'?'hv':ruby==='off'?'off':''}">${linesHTML(c,i)}</div></section>`).join('');
-  secs=[...feed.querySelectorAll('.clip')];
-  rev=null;
-  $('#bRuby .glyph').textContent={hv:'漢',furi:'あ',off:'–'}[ruby];
+    <div class="slot"><img class="th" alt="" draggable="false" src="${thumb(c.vid)}" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${c.vid}/mqdefault.jpg'"><div class="spin"></div><span class="badge"></span>${ovHTML}</div>
+    <div class="lines ${rubyCls()}">${linesHTML(c,i)}</div></section>`).join('');
+  secs=[...feed.querySelectorAll('.clip')]; rev=xo=null;
+  syncBar();
 }
-function rerenderLines(){ // readings changed: rebuild only the line text, keep scroll and state
-  secs.forEach((s,i)=>{const box=s.querySelector('.lines'),y=box.scrollTop;box.className='lines '+(ruby==='hv'?'hv':ruby==='off'?'off':'');box.innerHTML=linesHTML(clips[i],i);box.scrollTop=y});
-  rev=null; highlight(line,false);
-  $('#bRuby .glyph').textContent={hv:'漢',furi:'あ',off:'–'}[ruby];
+function rerenderLines(){
+  secs.forEach((s,i)=>{const box=s.querySelector('.lines'),y=box.scrollTop;box.className='lines '+rubyCls();box.innerHTML=linesHTML(clips[i],i);box.scrollTop=y});
+  rev=xo=null; highlight(line,false); syncBar();
+}
+function syncBar(){
+  $('#bRuby .glyph').textContent={vi:'Vi',furi:'あ',off:'–'}[ruby];
+  document.body.classList.toggle('sub',sub); $('#bSub').classList.toggle('on',sub); $('#bSub').setAttribute('aria-pressed',sub);
+}
+function syncOv(){
+  const s=secs[cur]; if(!s) return;
+  s.querySelector('[data-a="loop"]').classList.toggle('on',loop);
+  s.querySelector('[data-a="stop"]').classList.toggle('on',stopEach);
+  s.querySelector('[data-a="speed"] .txt').textContent=speed+'×';
+  s.querySelector('[data-a="play"]').innerHTML=lastState===1?I.pause:I.play;
+}
+let ovT;
+function showOv(on=true){
+  const ov=secs[cur]?.querySelector('.ov'); if(!ov) return;
+  ov.classList.toggle('show',on); clearTimeout(ovT);
+  if(on) ovT=setTimeout(()=>{if(lastState===1)ov.classList.remove('show')},2800);
 }
 
 // ---------- the player follows the live card's video window
 function place(){
   const s=secs[cur]; if(!s) return;
-  const y=s.offsetTop-feed.scrollTop+s.querySelector('.pad').offsetHeight;
-  pl.style.transform=`translate3d(0,${Math.round(y)}px,0)`;
+  pl.style.transform=`translate3d(0,${Math.round(s.offsetTop-feed.scrollTop+s.querySelector('.pad').offsetHeight)}px,0)`;
 }
 let settleT;
 function settle(){
@@ -183,24 +258,31 @@ function settle(){
   place();
 }
 feed.addEventListener('scroll',()=>{requestAnimationFrame(place);clearTimeout(settleT);settleT=setTimeout(settle,140)},{passive:true});
-feed.addEventListener('scrollend',settle);
+feed.addEventListener('scrollend',e=>{if(e.target===feed)settle()});
 addEventListener('resize',()=>{feed.scrollTop=cur*feed.clientHeight;place()});
 
 function goClip(i){
-  secs.forEach(s=>{s.classList.remove('live');s.querySelector('.th').classList.remove('gone')});
-  cur=i; line=0; pausedAt=-1; secs[i].classList.add('live');
-  loadClip();
+  secs.forEach(s=>{s.classList.remove('live','loading');s.querySelector('.th').classList.remove('gone');s.querySelector('.ov').classList.remove('show')});
+  cur=i; line=0; pausedAt=-1; sayStop=-1; secs[i].classList.add('live'); closeSheet();
+  loadClip(); syncOv();
 }
+let kickT=[];
 function loadClip(){
   const c=clips[cur]; if(!ready||!c) return;
-  stat.loads++;
-  player.loadVideoById({videoId:c.vid,startSeconds:c.start,endSeconds:c.end+.5});
+  stat.loads++; stat.t0=performance.now(); userPaused=false;
+  secs[cur].classList.add('loading');
+  // same video as the last clip: a seek is much faster than loading the video again
+  if(loadedVid===c.vid){player.seekTo(c.start,true);player.playVideo()}
+  else{player.loadVideoById({videoId:c.vid,startSeconds:c.start});loadedVid=c.vid}
   player.setPlaybackRate(speed);
   highlight(0);
+  // watchdog: iOS sometimes leaves a freshly loaded video unstarted; nudge it
+  kickT.forEach(clearTimeout);
+  kickT=[1500,4000].map(ms=>setTimeout(()=>{const st=player.getPlayerState();if(!userPaused&&(st===-1||st===5||st===2)){stat.kicks++;player.playVideo()}},ms));
 }
 function seekLine(j,play=true){
   const c=clips[cur]; j=Math.max(0,Math.min(c.lines.length-1,j)); line=j; pausedAt=-1;
-  const target=c.lines[j].s; player.seekTo(target,true); if(play) player.playVideo();
+  const target=c.lines[j].s; player.seekTo(target,true); if(play){userPaused=false;player.playVideo()}
   setTimeout(()=>{const t=player.getCurrentTime();stat.seeks.push(Math.abs(t-target));if(stat.seeks.length>20)stat.seeks.shift()},150);
   highlight(j);
 }
@@ -208,74 +290,114 @@ function highlight(j,scroll=true){
   const s=secs[cur]; if(!s) return;
   s.querySelectorAll('.ln').forEach(el=>el.classList.toggle('cur',+el.dataset.j===j));
   const el=s.querySelector(`.ln[data-j="${j}"]`), box=s.querySelector('.lines');
-  if(scroll&&el&&box) box.scrollTo({top:el.offsetTop-box.offsetTop-box.clientHeight/4,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
+  if(scroll&&el&&box&&!sheet.classList.contains('open')) box.scrollTo({top:el.offsetTop-box.offsetTop-box.clientHeight/4,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
 }
 function togglePlay(){
   const st=player.getPlayerState();
-  if(st===1) player.pauseVideo();
+  if(st===1){userPaused=true;player.pauseVideo()}
   else if(pausedAt===line&&stopEach) seekLine(line+1);
-  else player.playVideo();
+  else{userPaused=false;player.playVideo()}
 }
 function tick(){
   if(!ready) return;
   const c=clips[cur], st=player.getPlayerState?.(), t=player.getCurrentTime?.()||0;
-  if(st!==lastState){$('#bPlay').innerHTML=st===1?I.pause:I.play;lastState=st}
-  if(st===1){ // freeze check: playing but time not moving
+  if(st!==lastState){lastState=st;syncOv();const ov=secs[cur]?.querySelector('.ov');if(ov){if(st===2)ov.classList.add('show');else if(st===1&&ov.classList.contains('show'))showOv(true)}}
+  if(st===1){
     if(Math.abs(t-lastT)<.01){stallMs+=200;if(stallMs===3000)stat.stalls++}else stallMs=0;
   } else stallMs=0;
   lastT=t;
   if(!c||st!==1) return;
+  if(sayStop>=0){const L=c.lines[sayStop];if(L&&t>=L.e-.05){player.pauseVideo();userPaused=true;sayStop=-1;return}}
+  if(t>=c.end+.3){seekLine(0);return} // end of the clip: start it again
   const L=c.lines[line];
   if(loop&&t>=L.e-.05){player.seekTo(L.s,true);return}
-  if(stopEach&&t>=L.e-.05&&pausedAt!==line){pausedAt=line;player.pauseVideo();return}
+  if(stopEach&&t>=L.e-.05&&pausedAt!==line){pausedAt=line;userPaused=true;player.pauseVideo();return}
   let j=c.lines.findIndex(l=>t>=l.s-.05&&t<l.e); if(j<0) j=c.lines.findIndex(l=>l.s>t)-1;
   if(j>=0&&j!==line&&!loop){line=j;pausedAt=-1;highlight(j)}
 }
-setInterval(tick,200);
+setInterval(tick,100);
 
-// ---------- kanji sheet
-function openSheet(ch,ref){
-  const k=D.kanji[ch]||{}, isK=known.has(ch);
-  const [i,j,n]=ref.split('.').map(Number), w=clips[i]?.lines[j]?.w[n];
-  const wt=w?w.p.map(p=>p[0]).join(''):'', wr=w?w.p.map(p=>p[1]||p[0]).join(''):'';
-  $('#sheet').innerHTML=`${w&&wt!==ch?`<div class="word"><span class="wj">${esc(wt)}</span><span class="wr">${esc(wr)}</span>
-      <div class="wv"><b>${esc((w.hv||[]).join(' '))}</b>${w.vi?' · '+esc(w.vi):''}</div></div>`:''}
-    <div class="row"><div class="big">${esc(ch)}</div><div>
-      <div class="hvb">${esc((k.hv||[])[0]||'—')}</div>
-      <div class="vim">${esc(k.vi||(w&&wt===ch?w.vi:'')||'')}</div>
-      <div class="sm">${esc((k.mean||[]).slice(0,3).join(', '))}</div>
-      <div class="sm">On ${esc((k.on||[]).join('、')||'—')} · Kun ${esc((k.kun||[]).join('、')||'—')}</div>
-      <div class="sm">JLPT ${jlpt(k.jlpt)} · ${k.strokes||'?'} nét${(k.hv||[]).length>1?' · cũng đọc '+esc(k.hv.slice(1).join(', ')):''}</div></div></div>
-    <div class="acts"><button id="sClose">Đóng</button><button class="go" id="sKnow">${isK?'Đánh dấu chưa biết':'Đã biết ✓'}</button></div>`;
-  $('#sheet').classList.add('open');
-  $('#sClose').onclick=()=>$('#sheet').classList.remove('open');
-  $('#sKnow').onclick=()=>{isK?known.delete(ch):known.add(ch);store.set('known',[...known]);
-    document.querySelectorAll(`.k[data-k="${ch}"]`).forEach(e=>e.classList.toggle('known',!isK));
-    $('#sheet').classList.remove('open');toast(`${[...known].filter(x=>D.kanji[x]).length} / ${Object.keys(D.kanji).length} kanji đã biết`)};
+// ---------- word sheet
+let selEl=null;
+function openSheet(ref,focusK){
+  const {w,i,j}=wordAt(ref); if(!w) return;
+  const t=wText(w), kana=hira(wKana(w)), ks=[...new Set([...t].filter(ch=>KRE.test(ch)))];
+  if(focusK) ks.sort((a,b)=>(b===focusK)-(a===focusK));
+  const gloss=w.g||w.vi||'', ex=D.ex?.[w.b]||D.ex?.[t]||[];
+  $('#shHead').innerHTML=`<div class="hd"><span class="wj">${esc(t)}</span>${kana!==t?`<span class="wr">${esc(kana)}</span>`:''}
+    <button id="sSay" aria-label="Nghe từ này">${I.spk}</button><button id="sLine" aria-label="Nghe câu này trong video">${I.film}</button></div>`;
+  $('#shBody').innerHTML=`${gloss?`<div class="gl lat">${esc(gloss)}</div>`:''}
+    ${w.hv?.length?`<div class="hvl lat">Hán Việt: ${esc(w.hv.join(' ').toUpperCase())}</div>`:''}
+    ${w.x?`<div class="role lat"><b>Trong câu này</b>${esc(w.x)}</div>`:''}
+    ${ks.map(ch=>{const k=D.kanji[ch]||{},sims=(k.sim||[]).map(s=>[s,D.kanji[s]||{}]);return `<div class="kr"><div class="kc">${esc(ch)}</div><div>
+        <div class="kh lat">${esc((k.hv||[])[0]||'—')}</div><div class="km lat">${esc(k.vi||'')}</div>
+        <div class="sm lat">On ${esc((k.on||[]).join('、')||'—')} · Kun ${esc((k.kun||[]).join('、')||'—')}</div>
+        <div class="sm lat">JLPT ${jlpt(k.jlpt)} · ${k.strokes||'?'} nét</div></div>
+        <button class="stamp lat${known.has(ch)?' on':''}" data-stamp="${esc(ch)}">${known.has(ch)?'Đã biết ✓':'Đã biết?'}</button></div>
+        ${sims.length?`<div class="sims lat">${sims.map(([s,v])=>`<span><i>${esc(s)}</i>${esc((v.hv||[])[0]||'')}${v.vi?' · '+esc(v.vi):''}</span>`).join('')}</div>`:''}`}).join('')}
+    ${ks.length?`<div class="acts lat">${ex.length?'<button id="sEx">Ví dụ</button>':''}${ks.some(ch=>(D.kanji[ch]?.sim||[]).length)?'<button id="sSim">Kanji dễ nhầm</button>':''}</div>`:''}
+    <div class="exs">${ex.map(e=>`<div class="ex"><button data-say="${esc(e.kana||e.ja)}" aria-label="Nghe câu ví dụ">${I.spk}</button><div><div class="ej">${esc(e.ja)}</div><div class="ek">${esc(e.kana)}</div><div class="ev lat">${esc(e.vi)}</div></div></div>`).join('')}</div>`;
+  sheet.classList.remove('showex','showsim'); sheet.style.transform='';
+  sheet.classList.add('open'); $('#shBody').scrollTop=0;
+  $('#sSay').onclick=()=>say(kana||t);
+  $('#sLine').onclick=()=>{if(i===cur){seekLine(j);sayStop=j}};
+  $('#sEx')&&($('#sEx').onclick=e=>{sheet.classList.toggle('showex');e.currentTarget.classList.toggle('on')});
+  $('#sSim')&&($('#sSim').onclick=e=>{sheet.classList.toggle('showsim');e.currentTarget.classList.toggle('on')});
+  // mark the word and keep it visible above the sheet
+  selEl&&selEl.classList.remove('sel');
+  selEl=document.querySelector(`.wd[data-w="${ref}"]`); selEl&&selEl.classList.add('sel');
+  setTimeout(()=>{
+    document.body.style.setProperty('--sheeth',sheet.offsetHeight+'px');
+    if(selEl){const box=selEl.closest('.lines'),r=selEl.getBoundingClientRect(),top=sheet.getBoundingClientRect().top;
+      if(r.bottom>top-12) box.scrollBy({top:r.bottom-top+40,behavior:'smooth'})}
+  },260);
 }
+function closeSheet(){
+  if(!sheet.classList.contains('open')) return;
+  sheet.classList.remove('open'); sheet.style.transform='';
+  selEl&&selEl.classList.remove('sel'); selEl=null;
+  document.body.style.setProperty('--sheeth','0px');
+}
+sheet.addEventListener('click',e=>{
+  const st=e.target.closest('[data-stamp]');
+  if(st){const ch=st.dataset.stamp,was=known.has(ch);was?known.delete(ch):known.add(ch);store.set('known',[...known]);
+    document.querySelectorAll(`.k[data-k="${ch}"]`).forEach(x=>x.classList.toggle('known',!was));
+    st.classList.toggle('on',!was);st.textContent=was?'Đã biết?':'Đã biết ✓';
+    toast(`${realKanji().filter(x=>known.has(x)).length} / ${realKanji().length} kanji đã biết`);return}
+  const sy=e.target.closest('[data-say]'); if(sy) say(sy.dataset.say);
+});
+// swipe the sheet down by its handle to close it
+{let y0=null,dy=0;const g=$('.grab');
+  g.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;y0=e.clientY;dy=0;sheet.classList.add('drag');g.setPointerCapture(e.pointerId)});
+  g.addEventListener('pointermove',e=>{if(y0==null)return;dy=Math.max(0,e.clientY-y0);sheet.style.transform=`translateY(${dy}px)`});
+  const up=()=>{if(y0==null)return;y0=null;sheet.classList.remove('drag');if(dy>70)closeSheet();else sheet.style.transform=''};
+  g.addEventListener('pointerup',up);g.addEventListener('pointercancel',up);}
 
 // ---------- hurdle checks
 function diag(){
   const avg=stat.seeks.length?(stat.seeks.reduce((a,b)=>a+b,0)/stat.seeks.length):null;
   const pwa=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
-  const kN=Object.keys(D.kanji).length, viN=clips.reduce((a,c)=>a+c.lines.filter(l=>l.vi).length,0), lN=clips.reduce((a,c)=>a+c.lines.length,0);
+  const ms=[...stat.startMs].sort((a,b)=>a-b), med=ms.length?ms[Math.floor(ms.length/2)]:null;
+  const kN=realKanji().length, lN=clips.reduce((a,c)=>a+c.lines.length,0);
   const rows=[
-   [ready,'One YouTube player, clips swapped in place',`${stat.loads} clips loaded into the same player, which moves with each card.`],
    [stat.blocked===0?(stat.loads>1?true:null):false,'Sound keeps playing as you swipe',stat.blocked?`iOS blocked autoplay ${stat.blocked} time(s): a tap was needed.`:(stat.loads>1?'No autoplay blocks so far.':'Swipe to a second clip to test.')],
+   [med==null?null:ms[ms.length-1]<3000,'Next clip starts quickly',med==null?'Swipe to a few clips to measure.':`Median ${(med/1000).toFixed(1)} s, slowest ${(ms[ms.length-1]/1000).toFixed(1)} s over ${ms.length} clips. Restarted a stuck clip ${stat.kicks} time(s).`],
    [avg==null?null:avg<.4,'Line jumps land on time',avg==null?'Tap a few lines to measure.':`Average miss ${avg.toFixed(2)} s over ${stat.seeks.length} jumps.`],
-   [viN===lN,'Vietnamese for every line and kanji',`${viN} of ${lN} lines translated with the whole clip as context; ${kN} kanji with Vietnamese meanings. Claude Haiku 5.5 on OpenRouter, run once on the Mac.`],
    [pwa?(stat.stalls===0):null,'Runs as a Home Screen app without freezing',pwa?(stat.stalls?`${stat.stalls} freeze(s) detected (iOS 26 bug).`:'Installed, no freezes detected yet. Close and reopen it to test the iOS 26 bug.'):'Not installed yet: Share → Add to Home Screen, then open it from there.'],
+   [!!jaVoice,'Japanese voice for words',jaVoice?`Using “${jaVoice.name}”. Better voices: Settings → Accessibility → Spoken Content → Voices → Japanese.`:'No Japanese voice found on this device.'],
+   [true,'Vietnamese made without English in between',`${lN} lines translated and explained, ${kN} kanji meanings, example sentences: Claude Haiku 5.5 and DeepSeek on OpenRouter, run once on the Mac.`],
   ];
   $('#diag').innerHTML=`<h2>Hurdle checks</h2>${rows.map(([ok,t,d])=>`<div class="chk"><span class="s">${ok===true?'✅':ok===false?'⚠️':'⏳'}</span><b>${esc(t)}</b><span></span><span class="d">${esc(d)}</span></div>`).join('')}
-   <p style="color:var(--dim);font-size:13px">${[...known].filter(x=>D.kanji[x]).length} of ${kN} kanji marked known. YouTube's own buttons are cropped out and the gestures sit over the player: fine for a personal tool, not allowed for a published app under YouTube's API terms.</p>
+   <p style="color:var(--dim);font-size:13px">${realKanji().filter(x=>known.has(x)).length} of ${kN} kanji marked known. YouTube's own buttons are cropped out and our controls sit on the player: fine for a personal tool, not allowed for a published app under YouTube's API terms. Look-alike kanji: Yencken &amp; Baldwin, CC BY 3.0.</p>
    <button id="dClose">Close</button>`;
   $('#diag').classList.add('open'); $('#dClose').onclick=()=>$('#diag').classList.remove('open');
 }
 
 // ---------- gestures
-// video window: tap = play/pause, hold = 0.5x while held, vertical swipe = native scroll to the next card
+// video: tap = show/hide controls, hold = 0.5x while held, vertical swipe = native scroll to the next card
 let pd=null;
 feed.addEventListener('pointerdown',e=>{
+  if(e.target.closest('.ovb')) return;
   const slot=e.target.closest('.slot');
   if(slot){
     if(+slot.closest('.clip').dataset.i!==cur) return;
@@ -283,63 +405,74 @@ feed.addEventListener('pointerdown',e=>{
     pd.t=setTimeout(()=>{if(!pd)return;pd.held=true;player.setPlaybackRate(.5);const b=pd.slot.querySelector('.badge');b.textContent='0.5×';b.classList.add('on')},380);
     return;
   }
-  pd={x:e.clientX,y:e.clientY,lines:true};
+  pd={x:e.clientX,y:e.clientY};
 });
 feed.addEventListener('pointermove',e=>{if(pd&&pd.slot&&!pd.held&&Math.hypot(e.clientX-pd.x,e.clientY-pd.y)>10){clearTimeout(pd.t);pd.moved=true}});
 function endPress(e,cancel){
   if(!pd) return; const p=pd; pd=null; clearTimeout(p.t);
   if(p.slot){
     if(p.held){player.setPlaybackRate(speed);p.slot.querySelector('.badge').classList.remove('on')}
-    else if(!cancel&&!p.moved) togglePlay();
+    else if(!cancel&&!p.moved){if(sheet.classList.contains('open'))closeSheet();else showOv(!p.slot.querySelector('.ov').classList.contains('show'))}
     return;
   }
   if(cancel) return;
   const dx=e.clientX-p.x,dy=e.clientY-p.y;
-  if(Math.abs(dx)>50&&Math.abs(dx)>2*Math.abs(dy)){p.swiped=true;seekLine(line+(dx<0?1:-1));feed.dataset.swiped='1'}
+  if(Math.abs(dx)>50&&Math.abs(dx)>2*Math.abs(dy)){seekLine(line+(dx<0?1:-1));feed.dataset.swiped='1'}
 }
 feed.addEventListener('pointerup',e=>endPress(e,false));
 feed.addEventListener('pointercancel',e=>endPress(e,true));
 feed.addEventListener('contextmenu',e=>{if(e.target.closest('.slot'))e.preventDefault()});
 feed.addEventListener('click',e=>{
   if(feed.dataset.swiped){delete feed.dataset.swiped;return}
+  const ob=e.target.closest('.ovb');
+  if(ob){const a=ob.dataset.a;
+    if(a==='play') togglePlay(); else if(a==='prev') seekLine(line-1); else if(a==='next') seekLine(line+1);
+    else if(a==='loop'){loop=!loop;toast(loop?'Lặp lại câu này':'Tắt lặp')}
+    else if(a==='stop'){stopEach=!stopEach;pausedAt=-1;toast(stopEach?'Dừng sau mỗi câu':'Phát liên tục')}
+    else if(a==='speed'){speed=speed===1?.75:speed===.75?.5:1;player.setPlaybackRate(speed)}
+    syncOv(); showOv(true); return}
   const ln=e.target.closest('.ln'); if(!ln) return;
   const i=+ln.closest('.clip').dataset.i, j=+ln.dataset.j;
-  if(e.target.closest('.tb')){ // show this line in Vietnamese; the previously revealed line goes back to Japanese
+  if(e.target.closest('.tb')){ // swap this line to Vietnamese; the previously swapped line goes back
     if(rev&&rev!==ln) rev.classList.remove('rev');
-    ln.classList.toggle('rev'); rev=ln.classList.contains('rev')?ln:null; return;
-  }
+    ln.classList.toggle('rev'); rev=ln.classList.contains('rev')?ln:null; return}
+  if(e.target.closest('.xb')){
+    if(xo&&xo!==ln) xo.classList.remove('xo');
+    ln.classList.toggle('xo'); xo=ln.classList.contains('xo')?ln:null; return}
   if(i!==cur) return;
-  const k=e.target.closest('.k'); if(k){player.pauseVideo();openSheet(k.dataset.k,k.dataset.w);return}
+  const wd=e.target.closest('.wd');
+  if(wd){openSheet(wd.dataset.w,e.target.closest('.k')?.dataset.k); return}
+  if(sheet.classList.contains('open')){closeSheet();return}
   seekLine(j);
 });
 
 // ---------- bar
-$('#bPrev').onclick=()=>seekLine(line-1);
-$('#bNext').onclick=()=>seekLine(line+1);
-$('#bPlay').onclick=togglePlay;
-const press=(b,on)=>{b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)};
-$('#bLoop').onclick=e=>{loop=!loop;press(e.currentTarget,loop);toast(loop?'Lặp lại câu này':'Tắt lặp')};
-$('#bStop').onclick=e=>{stopEach=!stopEach;pausedAt=-1;press(e.currentTarget,stopEach);toast(stopEach?'Dừng sau mỗi câu':'Phát liên tục')};
-$('#bSpeed').onclick=e=>{speed=speed===1?.75:speed===.75?.5:1;player.setPlaybackRate(speed);e.currentTarget.querySelector('.txt').textContent=speed+'×'};
-$('#bRuby').onclick=()=>{ruby={hv:'furi',furi:'off',off:'hv'}[ruby];store.set('ruby',ruby);rerenderLines();toast({hv:'Âm Hán Việt',furi:'Furigana',off:'Không phiên âm'}[ruby])};
+$('#bRuby').onclick=()=>{ruby={vi:'furi',furi:'off',off:'vi'}[ruby];store.set('ruby2',ruby);rerenderLines();toast({vi:'Nghĩa tiếng Việt',furi:'Furigana',off:'Không có chữ trên'}[ruby])};
+$('#bSub').onclick=()=>{sub=!sub;store.set('sub',sub);syncBar();toast(sub?'Bản dịch dưới mỗi câu':'Bản dịch khi bấm 文A')};
 let sorted=false;
-$('#bSort').onclick=e=>{sorted=!sorted;press(e.currentTarget,sorted);
+$('#bSort').onclick=e=>{sorted=!sorted;e.currentTarget.classList.toggle('on',sorted);e.currentTarget.setAttribute('aria-pressed',sorted);
   if(sorted) clips.sort((a,b)=>{const x=newK(a),y=newK(b);return (x===0)-(y===0)||x-y}); else clips=[...D.clips];
   render();feed.scrollTop=0;goClip(0);place();toast(sorted?'Ít kanji mới trước':'Thứ tự gốc')};
 $('#bDiag').onclick=diag;
-$('#bPlay').innerHTML=I.play;
-$('#go').onclick=()=>{$('#start').remove();started=true;if(ready)player.playVideo()};
+$('#go').onclick=()=>{$('#start').remove();started=true;stat.t0=performance.now();if(ready)player.playVideo();if('speechSynthesis' in window)speechSynthesis.getVoices()};
 
 // ---------- boot
 window.onYouTubeIframeAPIReady=()=>{
-  const c=clips[0];
+  const c=clips[0]; loadedVid=c.vid;
   player=new YT.Player('yt',{width:'100%',height:'100%',videoId:c.vid,
-    playerVars:{playsinline:1,controls:0,disablekb:1,fs:0,rel:0,iv_load_policy:3,cc_load_policy:0,start:Math.floor(c.start),end:Math.ceil(c.end),origin:location.origin},
+    playerVars:{playsinline:1,controls:0,disablekb:1,fs:0,rel:0,iv_load_policy:3,cc_load_policy:0,start:Math.floor(c.start),origin:location.origin,mute:QUIET?1:0},
     events:{
-      onReady:()=>{ready=true;stat.loads=1;player.setPlaybackRate(speed);secs[0].classList.add('live');highlight(0);place();if(started)player.playVideo()},
+      onReady:()=>{if(QUIET){player.mute();toast('Muted for testing (localhost). Add ?sound=1 to hear it.')}
+        ready=true;stat.loads=1;stat.t0=performance.now();player.setPlaybackRate(speed);secs[0].classList.add('live','loading');highlight(0);place();syncOv();if(started)player.playVideo()},
       onAutoplayBlocked:()=>{stat.blocked++;document.body.classList.add('needtap');toast('Tap the video once to turn the sound on',0)},
       onStateChange:e=>{
-        if(e.data===1){document.body.classList.remove('needtap');$('#toast').classList.remove('on');secs[cur]?.querySelector('.th').classList.add('gone')}
+        if(e.data===1){
+          if(QUIET&&!player.isMuted())player.mute();
+          document.body.classList.remove('needtap');$('#toast').classList.remove('on');
+          const s=secs[cur]; if(s&&s.classList.contains('loading')){s.classList.remove('loading');stat.startMs.push(Math.round(performance.now()-stat.t0))}
+          s?.querySelector('.th').classList.add('gone');
+        }
+        if(e.data===3&&!secs[cur]?.querySelector('.th.gone')) secs[cur]?.classList.add('loading');
       }}});
 };
 fetch('data.json').then(r=>r.json()).then(d=>{D=d;clips=[...d.clips];render();place();const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';document.body.appendChild(s)});

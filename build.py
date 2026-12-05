@@ -43,10 +43,8 @@ for vid, (ch, title) in meta.items():
         if not t or 'tStartMs' not in e:
             continue
         s = e['tStartMs'] / 1000; d = e.get('dDurationMs', 3000) / 1000
-        toks = []
-        for w in tagger(t):
-            toks += furi(w.surface, w.feature.kana)
-        lines.append({'s': round(s, 2), 'e': round(s + d, 2), 'text': t, 't': toks})
+        words = [{'p': furi(w.surface, w.feature.kana), 'b': w.feature.lemma or w.surface} for w in tagger(t)]
+        lines.append({'s': round(s, 2), 'e': round(s + d, 2), 'text': t, 'w': words})
     # chunk into clips of up to ~40 s, skipping the intro
     chunks, cur = [], []
     for ln in lines:

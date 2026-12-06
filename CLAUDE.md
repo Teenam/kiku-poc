@@ -30,6 +30,14 @@ in the Obsidian vault note "Japanese immersion feed app"
   4. `tts.py data.json audio/`: makes the mp3s and adds `au` fields.
 - `build.py` / `enrich.py`: the older YouTube-subtitle pipeline, kept for reference.
 
+## Design
+Apple's iOS 26/27 language (Human Interface Guidelines, Liquid Glass). Content fills the screen;
+controls float above it on glass. The transcript reads like Music lyrics: current line bright and
+filling word by word, other lines dimmed, no buttons on lines. Navigation is the tab bar (Xem / Ôn
+tập / Cài đặt); clip actions sit in the player bar above it; display options in the ⋯ menu; word and
+line details in one sheet at a time. Chunks are plain rectangles with alternating shades (the user's
+choice: no rounding on chunks). Skills used: `apple-design`, `mobile-native` (Emil Kowalski, MIT).
+
 ## Rules
 - The page is public: no API key or personal data in anything served. Live AI in the app uses a
   key the user pastes on the phone (localStorage only).

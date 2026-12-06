@@ -17,6 +17,10 @@ in the Obsidian vault note "Japanese immersion feed app"
   1. `transcribe.py`: mlx-whisper large-v3-turbo with word timings →
      `<id>.whisper.json`. Run with `.venv-whisper/bin/python` (python.org Python 3.10,
      scipy==1.13.1: newer SciPy wheels fail to load on this macOS).
+  1b. `offset.py`: yt-dlp `--download-sections` cuts at a keyframe, not the asked second (the
+     2026-12-06 sections began at 40.056 s, not 45 s: every time was 4.9 s off). It cross-correlates
+     each section with the video's first 8 minutes and writes `offsets.json`, which `build2.py`
+     applies. Next time download with `--force-keyframes-at-cuts` and check anyway.
   2. `build2.py`: Whisper JSON + KANJIDIC2 + Unihan + look-alike kanji → `data.json`. Clips are
      whole sentences only (22–40 s), so none opens mid-sentence.
   3. `enrich2.py`: DeepSeek Flash on OpenRouter (`reasoning` off, or replies come back empty):

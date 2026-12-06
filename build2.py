@@ -1,6 +1,6 @@
 """Build data.json for Nghe from Whisper transcripts (word timings) + KANJIDIC2 + Unihan + look-alikes.
 Usage: .venv-whisper/bin/python build2.py <audio_dir> <dl_dir> <meta.txt> <out.json>
-  audio_dir: <id>.whisper.json files from transcribe.py
+  audio_dir: <id>.whisper.json files from transcribe.py, plus optional offsets.json (see offset.py)
   dl_dir:    kanjidic2.xml.gz, Unihan_Readings.txt, Unihan_Variants.txt, jyouyou__strokeEditDistance.csv
   meta.txt:  id|channel|title per line
 Clips start and end on sentence boundaries, so no clip opens mid-sentence.
@@ -78,10 +78,18 @@ for ln in open(meta_path, encoding='utf-8'):
     meta[vid] = (ch, title)
 
 clips, used = [], set()
+# offsets.json in audio_dir: {video id: seconds to add}, from tools/offset.py (true start minus assumed start)
+sp = os.path.join(audio_dir, 'offsets.json')
+shift = json.load(open(sp)) if os.path.exists(sp) else {}
 for vid, (chan, title) in meta.items():
     p = os.path.join(audio_dir, vid + '.whisper.json')
     if not os.path.exists(p): continue
-    sents = [s for s in sentences(json.load(open(p, encoding='utf-8'))) if s['prob'] > 0.45]
+    segs = json.load(open(p, encoding='utf-8'))
+    d = shift.get(vid, 0.0)  # measured section-start error: yt-dlp cuts at a keyframe, not at the asked second
+    for seg in segs:
+        seg['s'] += d; seg['e'] += d
+        for w in seg['words']: w['s'] += d; w['e'] += d
+    sents = [s for s in sentences(segs) if s['prob'] > 0.45]
     # windows of whole sentences, 22-40 s, no gap over 4 s inside; score = speech density + kanji
     cands = []
     for i in range(len(sents)):

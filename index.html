@@ -62,25 +62,31 @@ svg .f{fill:currentColor;stroke:none}
 .ov .txt{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
 
 .lines{flex:1;overflow-y:auto;background:var(--bg);overscroll-behavior:contain;touch-action:pan-y;padding:8px 10px calc(28px + var(--sheeth)) 6px}
-.sen{margin-bottom:18px}
-.ck{display:flex;align-items:flex-start;border:1px solid var(--line);margin-bottom:6px;font-size:21px;line-height:1.4;transition:background .15s}
-.ck.cur{background:#1d2027;border-color:#ffffff40}
-.side{flex:none;width:36px;display:flex;flex-direction:column;align-items:center;padding:3px 0}
-.side button{min-height:27px;min-width:36px;color:#5c5f66}
+.ln{display:flex;align-items:flex-start;font-size:21px;line-height:1.4;border-bottom:1px solid #ffffff12;transition:background .15s}
+.ln.cur{background:#1a1c22}
+.side{flex:none;width:38px;display:flex;flex-direction:column;align-items:center;padding-top:3px}
+.side button{min-height:25px;min-width:38px;color:#5c5f66}
 .side svg{width:17px;height:17px}
-.ck.cur .side button{color:var(--dim)}
-.ck.rev .tb,.ck.xo .xb{color:var(--vi)}
+.ln.cur .side button{color:var(--dim)}
+.ln.rev .tb,.ln.xo .xb{color:var(--vi)}
 body.sub .tb{display:none}
-.body{flex:1;padding:4px 8px 6px 0;align-self:center}
+.body{flex:1;padding:3px 6px 4px 0}
 .ja{display:flex;flex-wrap:wrap;align-items:flex-end;row-gap:4px}
-.vt{display:none;color:var(--vi);font-size:17px;line-height:1.45;border-left:2px solid #f2c48d66;padding-left:9px;margin-top:2px}
-.ck.rev .ja{display:none}
-.ck.rev .vt{display:block}
-body.sub .vt{display:block;font-size:15px;margin-top:6px}
-body.sub .ck.rev .ja{display:flex}
-.xp{display:none;margin-top:8px;background:#1b1d23;padding:8px 10px;font-size:14px;line-height:1.5;color:#d4d6db}
-.xp>b{color:var(--vi);font-weight:600;font-size:12px;display:block;margin-bottom:2px}
-.ck.xo .xp{display:block}
+/* chunks: plain rectangles, alternating shade instead of borders; the playing one is lighter */
+.cs{display:inline-flex;flex-wrap:wrap;align-items:flex-end;padding:0 3px;cursor:pointer}
+.cs:nth-child(odd){background:#ffffff0b}
+.cs.cur{background:#ffffff1f}
+.vt{display:none;font-size:17px;line-height:1.45;margin-top:4px;color:var(--vi)}
+.vt span{padding:1px 4px}
+.vt span:nth-child(odd){background:#f2c48d14}
+.ln.rev .ja{display:none}
+.ln.rev .vt{display:block}
+body.sub .vt{display:block;font-size:15px}
+body.sub .ln.rev .ja{display:flex}
+.xp{display:none;margin:8px 0 2px;background:#1b1d23;padding:8px 10px;font-size:14px;line-height:1.5;color:#d4d6db}
+.xp .xi{margin-bottom:6px}
+.xp .xi b{color:var(--vi);font-weight:600;font-family:"Hiragino Sans",sans-serif;margin-right:6px}
+.ln.xo .xp{display:block}
 .chat .q{color:#fff;margin-top:8px}
 .chat .a{color:#d4d6db;margin-top:2px;white-space:pre-wrap}
 .chat .a.wait{color:var(--dim)}
@@ -175,7 +181,7 @@ body.sub .ck.rev .ja{display:flex}
 #toast.on{display:block}
 body.needtap #feed{pointer-events:none}
 body.needtap .clip.live .slot .th{opacity:0}
-@media (prefers-reduced-motion:reduce){#sheet,.ck,.slot .th,.ov{transition:none}.spin{animation-duration:2s}}
+@media (prefers-reduced-motion:reduce){#sheet,.ln,.slot .th,.ov{transition:none}.spin{animation-duration:2s}}
 </style>
 </head>
 <body>
@@ -272,12 +278,14 @@ function wordHTML(w,ref){
   else body=C('',inner(t));
   return PUNCT.test(t)?body:`<span class="wd${knownW.has(w.b)?' kw':''}" data-w="${ref}">${body}</span>`;
 }
+const chunksOf=l=>l.ch||[{a:0,b:l.w.length-1,vi:l.vi,x:'',s:l.s,e:l.e}];
 function linesHTML(c,i){
-  return c.lines.map((l,j)=>`<div class="sen" data-j="${j}">${(l.ch||[{a:0,b:l.w.length-1,vi:l.vi,x:'',s:l.s,e:l.e}]).map((ch,q)=>`<div class="ck" data-j="${j}" data-q="${q}">
-    <div class="side"><button class="tb" aria-label="Dịch cụm này">${I.tr}</button><button class="xb" aria-label="Giải thích cụm này">${I.ai}</button></div>
-    <div class="body"><div class="ja">${l.w.slice(ch.a,ch.b+1).map((w,k)=>wordHTML(w,`${i}.${j}.${ch.a+k}`)).join('')}</div><div class="vt">${esc(ch.vi||l.vi||'—')}</div>
-    <div class="xp"><b>Giải thích</b><div>${esc(ch.x||'Chưa có giải thích.')}</div><div class="chat"></div>
-      <div class="ask"><input type="text" placeholder="Hỏi thêm về cụm này…" enterkeyhint="send"><button class="send lat">Hỏi</button><button class="deep lat" title="Hỏi lại bằng model mạnh hơn">Nghĩ kỹ</button></div></div></div></div>`).join('')}</div>`).join('')
+  return c.lines.map((l,j)=>{const chs=chunksOf(l);return `<div class="ln" data-j="${j}">
+    <div class="side"><button class="tb" aria-label="Dịch dòng này">${I.tr}</button><button class="xb" aria-label="Giải thích dòng này">${I.ai}</button></div>
+    <div class="body"><div class="ja">${chs.map((ch,q)=>`<span class="cs" data-q="${q}">${l.w.slice(ch.a,ch.b+1).map((w,k)=>wordHTML(w,`${i}.${j}.${ch.a+k}`)).join('')}</span>`).join('')}</div>
+    <div class="vt">${chs.map(ch=>`<span>${esc(ch.vi||'—')}</span>`).join(' ')}</div>
+    <div class="xp">${chs.map(ch=>ch.x?`<div class="xi"><b>${esc(l.w.slice(ch.a,ch.b+1).map(wText).join(''))}</b>${esc(ch.x)}</div>`:'').join('')||'<div class="xi">Chưa có giải thích.</div>'}<div class="chat"></div>
+      <div class="ask"><input type="text" placeholder="Hỏi thêm về câu này…" enterkeyhint="send"><button class="send lat">Hỏi</button><button class="deep lat" title="Hỏi lại bằng model mạnh hơn">Nghĩ kỹ</button></div></div></div></div>`}).join('')
   +`<div class="end">${i<clips.length-1?'':'Hết'}</div>`;
 }
 const thumb=v=>`https://i.ytimg.com/vi/${v}/hq720.jpg`;
@@ -288,12 +296,12 @@ function render(){
   feed.innerHTML=clips.map((c,i)=>`<section class="clip" data-i="${i}"><div class="pad"></div>
     <div class="slot"><img class="th" alt="" draggable="false" src="${thumb(c.vid)}" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${c.vid}/mqdefault.jpg'"><div class="spin"></div><span class="badge"></span>${ovHTML}</div>
     <div class="lines ${rubyCls()}">${linesHTML(c,i)}</div></section>`).join('');
-  secs=[...feed.querySelectorAll('.clip')]; rev=xo=null; curCk=nowWd=null;
+  secs=[...feed.querySelectorAll('.clip')]; rev=xo=null; curCk=nowWd=curLn=null;
   syncBar();
 }
 function rerenderLines(){
   secs.forEach((s,i)=>{const box=s.querySelector('.lines'),y=box.scrollTop;box.className='lines '+rubyCls();box.innerHTML=linesHTML(clips[i],i);box.scrollTop=y});
-  rev=xo=null; curCk=nowWd=null; syncBar();
+  rev=xo=null; curCk=nowWd=curLn=null; syncBar();
 }
 function syncBar(){
   $('#bRuby .glyph').textContent={vi:'Vi',furi:'あ',off:'–'}[ruby];
@@ -327,12 +335,17 @@ function settle(){
   if(i!==cur||!secs[cur].classList.contains('live')) goClip(i);
   place();
 }
-feed.addEventListener('scroll',()=>{requestAnimationFrame(place);clearTimeout(settleT);settleT=setTimeout(settle,140)},{passive:true});
+let earlyT;
+feed.addEventListener('scroll',()=>{requestAnimationFrame(place);clearTimeout(settleT);settleT=setTimeout(settle,140);
+  // start loading as soon as the scroll passes halfway to another card, without waiting for the snap to finish
+  const i=Math.round(feed.scrollTop/feed.clientHeight);
+  clearTimeout(earlyT); if(i!==cur&&secs[i]) earlyT=setTimeout(()=>{if(Math.round(feed.scrollTop/feed.clientHeight)===i&&i!==cur)goClip(i)},60);
+},{passive:true});
 feed.addEventListener('scrollend',e=>{if(e.target===feed)settle()});
 addEventListener('resize',()=>{feed.scrollTop=cur*feed.clientHeight;place()});
 
 // chunk list of the live clip, in play order
-const cks=()=>{const c=clips[cur];if(!c)return[];const out=[];c.lines.forEach((l,j)=>(l.ch||[{a:0,b:l.w.length-1,s:l.s,e:l.e}]).forEach((ch,q)=>out.push({j,q,s:ch.s,e:ch.e,ch,l})));return out};
+const cks=()=>{const c=clips[cur];if(!c)return[];const out=[];c.lines.forEach((l,j)=>chunksOf(l).forEach((ch,q)=>out.push({j,q,s:ch.s,e:ch.e,ch,l})));return out};
 let order=[];
 function goClip(i){
   secs.forEach(s=>{s.classList.remove('live','loading');s.querySelector('.th').classList.remove('gone');s.querySelector('.ov').classList.remove('show')});
@@ -349,7 +362,7 @@ function loadClip(){
   player.setPlaybackRate(speed);
   highlight(0);
   kickT.forEach(clearTimeout); // iOS sometimes leaves a freshly loaded video unstarted
-  kickT=[1500,4000].map(ms=>setTimeout(()=>{const st=player.getPlayerState();if(!userPaused&&(st===-1||st===5||st===2)){stat.kicks++;player.playVideo()}},ms));
+  kickT=[600,1300,2500,4000].map(ms=>setTimeout(()=>{const st=player.getPlayerState();if(!userPaused&&(st===-1||st===5||st===2)){stat.kicks++;player.playVideo()}},ms));
 }
 function seekCk(k,{play=true,only=false}={}){
   if(!order.length) return; k=Math.max(0,Math.min(order.length-1,k)); line=k; pausedAt=-1;
@@ -358,9 +371,11 @@ function seekCk(k,{play=true,only=false}={}){
   setTimeout(()=>{const t=player.getCurrentTime();stat.seeks.push(Math.abs(t-target));if(stat.seeks.length>20)stat.seeks.shift()},150);
   highlight(k);
 }
-function ckEl(k){const o=order[k];return o&&secs[cur]?.querySelector(`.ck[data-j="${o.j}"][data-q="${o.q}"]`)}
+function ckEl(k){const o=order[k];return o&&secs[cur]?.querySelector(`.ln[data-j="${o.j}"] .cs[data-q="${o.q}"]`)}
+let curLn=null;
 function highlight(k,scroll=true){
-  const el=ckEl(k); if(curCk&&curCk!==el) curCk.classList.remove('cur'); curCk=el; if(!el) return; el.classList.add('cur');
+  const cs=ckEl(k); if(curCk&&curCk!==cs) curCk.classList.remove('cur'); curCk=cs; if(!cs) return; cs.classList.add('cur');
+  const el=cs.closest('.ln'); if(curLn&&curLn!==el) curLn.classList.remove('cur'); curLn=el; el.classList.add('cur');
   const box=secs[cur].querySelector('.lines');
   if(scroll&&!sheet.classList.contains('open')&&!document.activeElement?.matches('input')) box.scrollTo({top:el.offsetTop-box.offsetTop-box.clientHeight/4,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
 }
@@ -481,7 +496,7 @@ sheet.addEventListener('click',e=>{
 // ---------- follow-up chat under a chunk's explanation
 async function askChunk(ckDiv,deep){
   const inp=ckDiv.querySelector('.ask input'), chat=ckDiv.querySelector('.chat');
-  const j=+ckDiv.dataset.j,q=+ckDiv.dataset.q,c=clips[+ckDiv.closest('.clip').dataset.i],l=c.lines[j],ch=(l.ch||[])[q]||{};
+  const j=+ckDiv.dataset.j,c=clips[+ckDiv.closest('.clip').dataset.i],l=c.lines[j],chs=chunksOf(l);
   let question=inp.value.trim();
   if(deep&&!question){const qs=chat.querySelectorAll('.q');question=qs.length?qs[qs.length-1].dataset.q:''}
   if(!question){inp.focus();return}
@@ -492,7 +507,7 @@ async function askChunk(ckDiv,deep){
   const ctx=c.lines.map(x=>x.text).join('\n');
   try{
     ca.textContent=await ai([{role:'system',content:'Bạn là giáo viên tiếng Nhật người Việt. Trả lời bằng tiếng Việt, ngắn gọn (tối đa 3 câu), trực tiếp từ tiếng Nhật, không dùng tiếng Anh.'},
-      {role:'user',content:`Phụ đề đoạn video (máy chép lại, có thể sai):\n${ctx}\n\nCụm đang hỏi: ${l.w.slice(ch.a??0,(ch.b??l.w.length-1)+1).map(wText).join('')}\nBản dịch: ${ch.vi||l.vi}\nGiải thích đã có: ${ch.x||''}\n\nCâu hỏi: ${question}`}],deep?STRONG:FLASH,deep?600:300);
+      {role:'user',content:`Phụ đề đoạn video (máy chép lại, có thể sai):\n${ctx}\n\nCâu đang hỏi: ${l.text}\nBản dịch: ${l.vi}\nGiải thích đã có: ${chs.map(ch=>ch.x).filter(Boolean).join(' ')}\n\nCâu hỏi: ${question}`}],deep?STRONG:FLASH,deep?600:300);
     ca.className='a';
   }catch(e){ca.className='a';ca.textContent=e.message==='nokey'?NOKEY:'Lỗi: '+e.message}
 }
@@ -634,7 +649,7 @@ function endPress(e,cancel){
 feed.addEventListener('pointerup',e=>endPress(e,false));
 feed.addEventListener('pointercancel',e=>endPress(e,true));
 feed.addEventListener('contextmenu',e=>{if(!selOn)e.preventDefault()});
-feed.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.ask input'))askChunk(e.target.closest('.ck'),false)});
+feed.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.ask input'))askChunk(e.target.closest('.ln'),false)});
 feed.addEventListener('click',e=>{
   if(feed.dataset.swiped){delete feed.dataset.swiped;return}
   const ob=e.target.closest('.ovb');
@@ -644,7 +659,7 @@ feed.addEventListener('click',e=>{
     else if(a==='stop'){stopEach=!stopEach;pausedAt=-1;toast(stopEach?'Dừng sau mỗi cụm':'Phát liên tục')}
     else if(a==='speed'){speed=speed===1?.75:speed===.75?.5:1;player.setPlaybackRate(speed)}
     syncOv(); showOv(true); return}
-  const ck=e.target.closest('.ck'); if(!ck) return;
+  const ck=e.target.closest('.ln'); if(!ck) return;
   if(e.target.closest('.send')){askChunk(ck,false);return}
   if(e.target.closest('.deep')){askChunk(ck,true);return}
   if(e.target.closest('.ask')) return;
@@ -656,7 +671,8 @@ feed.addEventListener('click',e=>{
   const wd=e.target.closest('.wd');
   if(wd){openSheet(wd.dataset.w,e.target.closest('.k')?.dataset.k);return}
   if(sheet.classList.contains('open')){closeSheet();return}
-  const k=order.findIndex(o=>o.j===+ck.dataset.j&&o.q===+ck.dataset.q); if(k>=0) seekCk(k,{only:true}); // a chunk tap plays just that chunk
+  const cs=e.target.closest('.cs'), q=cs?+cs.dataset.q:0;
+  const k=order.findIndex(o=>o.j===+ck.dataset.j&&o.q===q); if(k>=0) seekCk(k,{only:!!cs}); // a chunk tap plays just that chunk; a tap beside it plays on from the line
 });
 
 // ---------- bar
